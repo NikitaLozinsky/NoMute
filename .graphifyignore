@@ -1,0 +1,9 @@
+# Exclude noisy binary assets, store metadata, and HTML test fixtures from graphify
+android/fastlane/
+android/mockup/
+android/app/src/main/res/**/*.png
+android/app/src/main/res/**/*.webp
+android/app/src/main/assets/
+web/public/icons/
+hub/tests/fixtures/
+HomeMusic-public-master.zip
