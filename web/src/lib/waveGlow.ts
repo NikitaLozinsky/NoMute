@@ -6,7 +6,7 @@
 
 export type RGB = [number, number, number];
 
-export const DEFAULT_COLORS: [RGB, RGB, RGB] = [[1, 0.8, 0.1], [0.95, 0.15, 0.75], [0.9, 0.2, 0.1]];
+export const DEFAULT_COLORS: [RGB, RGB, RGB] = [[0.74, 0.58, 0.98], [0.96, 0.45, 0.78], [0.55, 0.36, 0.96]];
 
 /** `T` is the already integrated phase (the CPU adds `dt * (.03 + .045 * P)`), so a change of P never jumps the shape.
  * `K` — the blob's center in the card (0..1, y up), `Z` — zoom (bigger = smaller blob). */

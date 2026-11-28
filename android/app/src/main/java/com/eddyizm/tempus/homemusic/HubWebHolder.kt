@@ -180,7 +180,7 @@ object HubWebHolder {
         }
         val wrapper = MutableContextWrapper(activity)
         val view = WebView(wrapper)
-        view.setBackgroundColor(Color.parseColor("#0B0B0B"))
+        view.setBackgroundColor(Color.parseColor("#08070D"))
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

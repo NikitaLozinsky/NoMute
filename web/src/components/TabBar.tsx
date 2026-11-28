@@ -25,7 +25,7 @@ export function TabBar({ active: routeTab, last }: { active: Tab | null; last: P
   const active = shownTab(routeTab);
 
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-[#0b0b0b]/95 backdrop-blur" aria-label="Разделы">
+    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/90 backdrop-blur-md sm:hidden" aria-label="Разделы">
       <ul className="mx-auto flex max-w-2xl">
         {TABS.map((t) => {
           const on = active === t.id;
@@ -36,6 +36,7 @@ export function TabBar({ active: routeTab, last }: { active: Tab | null; last: P
                 aria-current={on ? 'page' : undefined}
                 className={cx('relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] transition-colors', on ? 'text-fg' : 'text-dim hover:text-muted')}
               >
+                {on && <span className="absolute top-0 h-0.5 w-10 rounded-full bg-gradient-to-r from-accent to-[#ff79c6] shadow-[0_0_10px_var(--line-glow)]" aria-hidden="true" />}
                 <span className="relative">
                   <Icon name={t.icon} size={24} stroke={on ? 2.4 : 2} />
                   {t.id === 'downloads' && activeDownloads > 0 && (

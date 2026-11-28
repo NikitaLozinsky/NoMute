@@ -75,7 +75,7 @@ function greeting(): string {
 
 function Shortcut({ to, icon, title }: { to: string; icon: IconName; title: string }) {
   return (
-    <Link to={to} className="flex min-h-14 items-center gap-2.5 rounded-lg bg-raised px-3 py-2 text-sm font-semibold transition hover:bg-hover">
+    <Link to={to} className="nm-spotlight flex min-h-14 items-center gap-2.5 rounded-lg border border-line/60 bg-raised/90 px-3 py-2 text-sm font-semibold transition hover:border-accent/50 hover:bg-hover">
       <Icon name={icon} size={20} className="shrink-0 text-accent" />
       <span className="truncate">{title}</span>
     </Link>

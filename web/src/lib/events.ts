@@ -1,6 +1,7 @@
 // Single shared EventSource for GET /api/events (named SSE events with JSON data).
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { HubEventMap } from '../api/types';
+import { recordXRayTrace } from './xray';
 
 type EventName = keyof HubEventMap;
 type Handler<K extends EventName> = (data: HubEventMap[K]) => void;
@@ -83,6 +84,16 @@ class HubEvents {
       } catch {
         return;
       }
+    }
+    if (name !== 'ping') {
+      recordXRayTrace({
+        method: 'SSE',
+        url: `/api/events#${name}`,
+        status: 200,
+        source: 'sse',
+        clientMs: 0,
+        payload: data,
+      });
     }
     this.emit(name, data);
   }

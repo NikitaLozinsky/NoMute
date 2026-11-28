@@ -3,10 +3,13 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ApiError, UNAUTHORIZED_EVENT, api, errorMessage, invalidateCache } from './api/client';
 import type { MeOut } from './api/types';
 import { MiniPlayer, PlayerSpacer } from './components/MiniPlayer';
+import { LogicInspector } from './components/LogicInspector';
 import { Overlays } from './components/Overlays';
 import { TabBar, type Tab } from './components/TabBar';
+import { AuroraBackdrop, TopBar } from './components/TopBar';
 import { ErrorState, Spinner, cx } from './components/ui';
 import { STANDALONE } from './lib/embedded';
+import { applyAuroraForRoute } from './lib/theme';
 import { hubEvents } from './lib/events';
 import { restoreListening, stopListening } from './lib/listen';
 import { restoreWave } from './lib/wave';
@@ -159,6 +162,9 @@ export function App() {
   // Each tab remembers where you were (Spotify-like); tapping the active tab goes to its root.
   if (resolved?.tab) lastByTab[resolved.tab] = route.full;
   useEffect(() => {
+    applyAuroraForRoute(route.path, resolved?.tab ?? null);
+  }, [route.path, resolved?.tab]);
+  useEffect(() => {
     if (me && !resolved) navigate(START, { replace: true });
   }, [me, resolved]);
 
@@ -206,7 +212,9 @@ export function App() {
   const wide = route.path.startsWith('/admin/');
   return (
     <SessionContext.Provider value={{ me, logout }}>
-      <main className={cx('mx-auto min-h-dvh', wide ? 'max-w-6xl' : 'max-w-2xl', !fullPlayer && 'pb-[calc(var(--tabbar-h)+16px+env(safe-area-inset-bottom))]')}>
+      <AuroraBackdrop />
+      {!fullPlayer && <TopBar wide={wide} activeTab={resolved?.tab ?? null} routePath={route.path} last={lastByTab} />}
+      <main className={cx('relative z-10 mx-auto min-h-dvh', wide ? 'max-w-6xl' : 'max-w-2xl', !fullPlayer && 'pb-[calc(var(--tabbar-h)+16px+env(safe-area-inset-bottom))]')}>
         {resolved?.node}
         {!fullPlayer && <PlayerSpacer />}
       </main>
@@ -216,6 +224,7 @@ export function App() {
           <TabBar active={resolved?.tab ?? null} last={lastByTab} />
         </>
       )}
+      <LogicInspector />
       <Overlays />
     </SessionContext.Provider>
   );

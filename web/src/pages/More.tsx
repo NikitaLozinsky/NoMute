@@ -10,6 +10,7 @@ import { notifyPermission, requestNotifyPermission, type NotifyPermission } from
 import { Link } from '../lib/router';
 import { setSmartEnabled, useSmartEnabled } from '../lib/smartShuffle';
 import { attempt, confirmDialog, toast } from '../lib/ui';
+import { toggleXRay } from '../lib/xray';
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -98,7 +99,8 @@ export function MorePage() {
         {me.is_admin && <Item icon="user" to="/admin" title="Пользователи и приглашения" sub="Расходы на ИИ, песни, коды для новых людей" />}
         {me.is_admin && <SoulseekSettings />}
         {/* the player is here: in the browser, and the app's own on Android */}
-        <Item icon="install" href="/app/latest.apk" title="Приложение для Android" sub="HomeMusic: офлайн, плеер в шторке, тот же аккаунт" />
+        <Item icon="install" href="/app/latest.apk" title="Приложение для Android" sub="NoMute: офлайн, плеер в шторке, тот же аккаунт" />
+        <Item icon="sparkle" title="Рентген логики и трафика" sub="Трассировка запросов, сервисов и времени ответа (Alt+L)" onClick={() => toggleXRay()} />
         {me.public_music_url && <Item icon="external" href={me.public_music_url} title="Navidrome" sub="Веб-интерфейс библиотеки" />}
         <Item
           icon="bell"
@@ -107,11 +109,11 @@ export function MorePage() {
           onClick={perm === 'default' ? enableNotifications : undefined}
           right={perm === 'granted' ? <Icon name="check" size={20} className="text-accent" /> : undefined}
         />
-        {canInstall && !standalone && <Item icon="install" title="Установить приложение" sub="На домашний экран, с «Поделиться» → HomeMusic" onClick={install} />}
+        {canInstall && !standalone && <Item icon="install" title="Установить приложение" sub="На домашний экран, с «Поделиться» → NoMute" onClick={install} />}
         <Item icon="logout" title="Выйти" onClick={doLogout} danger />
       </ul>
 
-      <p className="px-6 py-6 text-center text-xs text-dim">HomeMusic · личный музыкальный сервис</p>
+      <p className="px-6 py-6 text-center text-xs text-dim">NoMute · личный музыкальный сервис</p>
     </div>
   );
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -96,8 +97,26 @@ def create_app() -> FastAPI:
         wave,
     )
 
-    app = FastAPI(title="HomeMusic Hub", version="0.1.0", lifespan=lifespan, docs_url="/api/docs",
+    app = FastAPI(title="NoMute Hub", version="0.1.0", lifespan=lifespan, docs_url="/api/docs",
                   openapi_url="/api/openapi.json", redoc_url=None)
+
+    @app.middleware("http")
+    async def xray_trace_middleware(request: Request, call_next):
+        if not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        t0 = time.perf_counter()
+        response = await call_next(request)
+        ms = (time.perf_counter() - t0) * 1000.0
+        response.headers["X-Exec-Time-Ms"] = f"{ms:.2f}"
+        route = request.scope.get("route")
+        endpoint = getattr(route, "endpoint", None)
+        if endpoint is not None:
+            mod = getattr(endpoint, "__module__", "")
+            name = getattr(endpoint, "__name__", "")
+            handler = f"{mod}.{name}()" if mod and name else (name or mod)
+            if handler:
+                response.headers["X-Hub-Handler"] = handler
+        return response
     for r in (auth.router, search.router, catalog.router, downloads.router, listen.router, library.router, medialib.router,
               uploads.router, playlists.router, plays.router, mixes.router, wave.router, smart_shuffle.router, imports.router, events.router, system.router, admin.router,
               insights.router):

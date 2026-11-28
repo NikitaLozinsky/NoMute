@@ -36,7 +36,7 @@ export function PlaylistsPage() {
       </form>
       <p className="px-4 pb-2 text-xs text-muted">
         {STANDALONE
-          ? 'Плейлисты хранятся в Navidrome: те же, что в приложении HomeMusic.'
+          ? 'Плейлисты хранятся в Navidrome: те же, что в приложении NoMute.'
           : 'Плейлисты хранятся в Navidrome: слушайте и скачивайте их для офлайна в плеере (Tempus).'}
       </p>
       {res.loading ? (

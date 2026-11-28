@@ -1,5 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- NoMute Black & Violet palette overrides for the homemusic flavor. -->
 <resources>
-    <!-- HomeMusic: readable subtitle on «Открытия» covers (Tempus #BFBFBF on a light cover was barely visible). -->
+    <color name="md_theme_light_primary">#7C3AED</color>
+    <color name="md_theme_light_onPrimary">#FFFFFF</color>
+    <color name="md_theme_light_primaryContainer">#EDE9FE</color>
+    <color name="md_theme_light_onPrimaryContainer">#2E1065</color>
+    <color name="md_theme_light_secondary">#6D28D9</color>
+    <color name="md_theme_light_onSecondary">#FFFFFF</color>
+    <color name="md_theme_light_background">#F8F7FC</color>
+    <color name="md_theme_light_surface">#FFFFFF</color>
+
+    <color name="md_theme_dark_primary">#BD93F9</color>
+    <color name="md_theme_dark_onPrimary">#08070D</color>
+    <color name="md_theme_dark_primaryContainer">#3B236E</color>
+    <color name="md_theme_dark_onPrimaryContainer">#F4F2FF</color>
+    <color name="md_theme_dark_secondary">#FF79C6</color>
+    <color name="md_theme_dark_onSecondary">#08070D</color>
+    <color name="md_theme_dark_secondaryContainer">#2A1F42</color>
+    <color name="md_theme_dark_onSecondaryContainer">#EDE4FF</color>
+    <color name="md_theme_dark_tertiary">#8BE9FD</color>
+    <color name="md_theme_dark_background">#08070D</color>
+    <color name="md_theme_dark_onBackground">#F4F2FF</color>
+    <color name="md_theme_dark_surface">#0F0E17</color>
+    <color name="md_theme_dark_onSurface">#F4F2FF</color>
+    <color name="md_theme_dark_surfaceVariant">#1A1728</color>
+    <color name="md_theme_dark_onSurfaceVariant">#A39DBA</color>
+    <color name="md_theme_dark_outline">#2D2846</color>
+    <color name="md_theme_dark_primaryInverse">#7C3AED</color>
+
+    <color name="md_theme_amoled_primary">#C4B5FD</color>
+    <color name="md_theme_amoled_onPrimary">#000000</color>
+    <color name="md_theme_amoled_primaryContainer">#321D5E</color>
+    <color name="md_theme_amoled_onPrimaryContainer">#F4F2FF</color>
+    <color name="md_theme_amoled_secondary">#F472B6</color>
+    <color name="md_theme_amoled_onSecondary">#000000</color>
+    <color name="md_theme_amoled_secondaryContainer">#211736</color>
+    <color name="md_theme_amoled_onSecondaryContainer">#F4F2FF</color>
+    <color name="md_theme_amoled_surfaceVariant">#12101C</color>
+    <color name="md_theme_amoled_outline">#252238</color>
+
     <color name="gradientSubtitleColor">#E6FFFFFF</color>
 </resources>

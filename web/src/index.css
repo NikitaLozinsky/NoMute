@@ -1,70 +1,115 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-bg: #0b0b0b;
-  --color-surface: #161616;
-  --color-raised: #212121;
-  --color-line: #2c2c2c;
-  --color-fg: #f2f2f2;
-  --color-muted: #a8a8a8;
-  --color-dim: #6e6e6e;
-  --color-accent: #1ed760;
-  --color-accent-strong: #1db954;
-  --color-danger: #f26b63;
-  --color-warn: #f2b84b;
-  --color-info: #5aa9f0;
-  --color-hover: #2a2a2a; /* hover / pressed surface of buttons and chips */
-  --color-on-accent: #000000; /* text on accent backgrounds */
-  /* taste facets and chart series (admin insights): apart from each other and from the background */
-  --color-facet-1: #5ab8ff;
-  --color-facet-2: #ffa94d;
-  --color-facet-3: #b98cff;
-  --color-facet-4: #f5d547;
-  --color-facet-5: #ff7eb6;
-  /* Inter, as in the Android app (bundled, Latin + Cyrillic) */
+  --color-bg: #08070d;
+  --color-surface: #12101c;
+  --color-raised: #1a1728;
+  --color-line: #292540;
+  --color-fg: #f4f2ff;
+  --color-muted: #9691ad;
+  --color-dim: #66607e;
+  --color-accent: #bd93f9;
+  --color-accent-strong: #a87ffb;
+  --color-accent-pink: #ff79c6;
+  --color-danger: #ff5555;
+  --color-warn: #f1b84b;
+  --color-info: #8be9fd;
+  --color-hover: #242038;
+  --color-on-accent: #07060b;
+  --color-facet-1: #bd93f9;
+  --color-facet-2: #ff79c6;
+  --color-facet-3: #8be9fd;
+  --color-facet-4: #f1fa8c;
+  --color-facet-5: #50fa7b;
   --font-sans: 'Inter Variable', 'Roboto', system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
-  --tabbar-h: 64px; /* TabBar height; fixed bottom bars sit above it */
-  /* --player-h: MiniPlayer height while it shows (set by it); fixed bottom bars sit above it too */
+  --tabbar-h: 64px;
+  --topbar-h: 56px;
+  --xray-width: 440px;
+  --line-glow: rgba(189, 147, 249, 0.38);
+  --brand-soft: rgba(189, 147, 249, 0.14);
+  --aurora-x1: 18%;
+  --aurora-y1: 14%;
+  --aurora-x2: 82%;
+  --aurora-y2: 68%;
+  --aurora-c1: rgba(189, 147, 249, 0.22);
+  --aurora-c2: rgba(255, 121, 198, 0.13);
 }
-:root.hm-embedded {
-  --tabbar-h: 0px; /* inside the Android app: no PWA tab bar */
-  /* the app's own background (sent by the app as --hm-bg): no seam at its status bar and players */
-  --color-bg: var(--hm-bg, #000000);
+@media (min-width: 640px) {
+  :root {
+    --tabbar-h: 0px;
+  }
 }
-/* Inside the app in its light theme (the app sets .hm-light): the app's light colors, green as its accent. */
+
+:root[data-theme='oled'] {
+  color-scheme: dark;
+  --color-bg: #000000;
+  --color-surface: #07070b;
+  --color-raised: #100f18;
+  --color-line: #1e1b2e;
+  --color-fg: #ffffff;
+  --color-muted: #8b87a1;
+  --color-dim: #5c5872;
+  --color-accent: #c4b5fd;
+  --color-accent-strong: #a855f7;
+  --color-accent-pink: #f472b6;
+  --color-hover: #171426;
+  --color-on-accent: #000000;
+  --line-glow: rgba(196, 181, 253, 0.5);
+  --brand-soft: rgba(196, 181, 253, 0.16);
+  --skeleton-a: #09080f;
+  --skeleton-b: #141122;
+}
+
+:root[data-theme='light'],
 :root.hm-embedded.hm-light {
   color-scheme: light;
-  --color-bg: var(--hm-bg, #f6fbf3);
-  --color-surface: #ecf1ea;
-  --color-raised: #e4eae2;
-  --color-line: #d3dad1;
-  --color-fg: #181d18;
-  --color-muted: #535b53;
-  --color-dim: #737c73;
-  --color-accent: #006e2d;
-  --color-accent-strong: #005320;
-  --color-danger: #ba1a1a;
-  --color-warn: #845400;
-  --color-info: #00629d;
-  --color-hover: #d9e0d7;
+  --color-bg: #f8f7fc;
+  --color-surface: #ffffff;
+  --color-raised: #f1edfc;
+  --color-line: #e4dff2;
+  --color-fg: #171429;
+  --color-muted: #655f7f;
+  --color-dim: #8a83a4;
+  --color-accent: #7c3aed;
+  --color-accent-strong: #6d28d9;
+  --color-accent-pink: #db2777;
+  --color-danger: #dc2626;
+  --color-warn: #b45309;
+  --color-info: #0284c7;
+  --color-hover: #e7e0fb;
   --color-on-accent: #ffffff;
-  --color-facet-1: #0b6bcb;
-  --color-facet-2: #b85400;
-  --color-facet-3: #7a3fd1;
-  --color-facet-4: #7d6400;
-  --color-facet-5: #c2306f;
-  --track: #c4ccc2;
-  --skeleton-a: #e4eae2;
-  --skeleton-b: #d6ddd4;
+  --color-facet-1: #7c3aed;
+  --color-facet-2: #db2777;
+  --color-facet-3: #0284c7;
+  --color-facet-4: #ca8a04;
+  --color-facet-5: #059669;
+  --line-glow: rgba(124, 58, 237, 0.28);
+  --brand-soft: rgba(124, 58, 237, 0.1);
+  --aurora-c1: rgba(124, 58, 237, 0.12);
+  --aurora-c2: rgba(219, 39, 119, 0.08);
+  --track: #cfc8e4;
+  --skeleton-a: #ece7fa;
+  --skeleton-b: #dfd7f7;
+}
+
+:root.hm-embedded {
+  --tabbar-h: 0px;
+  --topbar-h: 0px;
+  --color-bg: var(--hm-bg, #08070d);
+}
+
+:root.hm-embedded.hm-light {
+  --color-bg: var(--hm-bg, #f8f7fc);
 }
 
 @layer base {
   html {
     color-scheme: dark;
-    scrollbar-gutter: stable; /* Keep page alignment when routes gain or lose vertical overflow. */
+    scrollbar-gutter: stable;
     font-family: var(--font-sans);
     background: var(--color-bg);
     -webkit-text-size-adjust: 100%;
@@ -77,6 +122,19 @@
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
+    transition: background-color 0.2s ease, color 0.2s ease, padding-right 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.xray-open {
+    padding-right: var(--xray-width, 440px);
+  }
+  body.xray-resizing {
+    transition: none !important;
+    user-select: none !important;
+    cursor: ew-resize !important;
+  }
+  body.xray-resizing * {
+    user-select: none !important;
+    cursor: ew-resize !important;
   }
   button,
   [role='button'],
@@ -87,10 +145,10 @@
   input,
   textarea,
   select {
-    font-size: 16px; /* no zoom-on-focus on mobile */
+    font-size: 16px;
   }
   input[type='search']::-webkit-search-cancel-button {
-    appearance: none; /* our own clear button is drawn instead */
+    appearance: none;
   }
   :focus-visible {
     outline: 2px solid var(--color-accent);
@@ -106,7 +164,31 @@
     @apply mb-1 block text-[13px] font-medium text-muted;
   }
   .card {
-    @apply rounded-xl bg-surface;
+    @apply relative overflow-hidden rounded-xl border border-line/70 bg-surface/90 backdrop-blur-sm;
+  }
+  .nm-spotlight {
+    @apply relative overflow-hidden;
+  }
+  .card::before,
+  .nm-spotlight::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(340px circle at var(--mx, -1000px) var(--my, -1000px), var(--brand-soft), transparent 78%);
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .card:hover::before,
+  .nm-spotlight:hover::before {
+    opacity: 1;
+  }
+  .nm-title-grad {
+    background: linear-gradient(95deg, var(--color-fg) 30%, var(--color-accent) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
   }
   .hm-range {
     appearance: none;
@@ -117,7 +199,7 @@
   .hm-range::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;
-    background: linear-gradient(to right, var(--color-fg) var(--p, 0%), var(--track, #4a4a4a) var(--p, 0%));
+    background: linear-gradient(to right, var(--color-accent) var(--p, 0%), var(--track, #3c3654) var(--p, 0%));
   }
   .hm-range::-webkit-slider-thumb {
     appearance: none;
@@ -126,16 +208,17 @@
     margin-top: -4px;
     border-radius: 50%;
     background: var(--color-fg);
+    box-shadow: 0 0 8px var(--line-glow);
   }
   .hm-range::-moz-range-track {
     height: 4px;
     border-radius: 2px;
-    background: var(--track, #4a4a4a);
+    background: var(--track, #3c3654);
   }
   .hm-range::-moz-range-progress {
     height: 4px;
     border-radius: 2px;
-    background: var(--color-fg);
+    background: var(--color-accent);
   }
   .hm-range::-moz-range-thumb {
     width: 12px;
@@ -162,6 +245,248 @@
   }
 }
 
+/* --- Aurora Mesh Backdrop + Cursor Spotlight (from jrnl) --------------------------------------- */
+.nm-aurora {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.nm-cursor-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(520px circle at var(--cx, -1000px) var(--cy, -1000px), rgba(189, 147, 249, 0.085), rgba(255, 121, 198, 0.03) 45%, transparent 72%);
+  transition: opacity 0.3s ease;
+}
+:root[data-theme='light'] .nm-cursor-glow {
+  background: radial-gradient(520px circle at var(--cx, -1000px) var(--cy, -1000px), rgba(124, 58, 237, 0.075), rgba(219, 39, 119, 0.025) 45%, transparent 72%);
+}
+.nm-aurora-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(100px);
+  transition: left 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+              top 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+              background 0.9s ease;
+}
+.nm-aurora-blob.blob-1 {
+  width: 520px;
+  height: 520px;
+  left: var(--aurora-x1);
+  top: var(--aurora-y1);
+  background: var(--aurora-c1);
+  transform: translate(-50%, -50%);
+}
+.nm-aurora-blob.blob-2 {
+  width: 440px;
+  height: 440px;
+  left: var(--aurora-x2);
+  top: var(--aurora-y2);
+  background: var(--aurora-c2);
+  transform: translate(-50%, -50%);
+}
+
+/* --- TopBar: Cursor Glow + Hover Gradient Reaction + Sliding Glider ---------------------------- */
+.nm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  border-bottom: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-bg) 84%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  overflow: hidden;
+}
+.nm-header-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    460px circle at var(--hx, 50%) var(--hy, 50%),
+    var(--hdr-c1, rgba(189, 147, 249, 0.24)),
+    var(--hdr-c2, rgba(255, 121, 198, 0.12)),
+    transparent 75%
+  );
+  opacity: 0.9;
+  transition: opacity 0.3s ease, background 0.35s ease;
+}
+.nm-header-glow::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: radial-gradient(320px circle at var(--hx, 50%) 100%, var(--color-accent), transparent 75%);
+  pointer-events: none;
+  opacity: 0.85;
+}
+.nm-topbar.laser-flash::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--color-accent), var(--color-accent-pink), transparent);
+  pointer-events: none;
+  animation: nm-laser 0.45s ease-out;
+}
+@keyframes nm-laser {
+  0% { opacity: 0.95; transform: scaleX(0.4); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+
+.nm-nav {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+}
+.nm-nav-glider {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(189, 147, 249, 0.24), rgba(255, 121, 198, 0.16));
+  border: 1px solid var(--line-glow);
+  box-shadow: 0 0 18px var(--brand-soft);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), width 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+.nm-nav a {
+  position: relative;
+  z-index: 1;
+  color: var(--color-muted);
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 8px;
+  transition: color 0.18s ease;
+  white-space: nowrap;
+}
+.nm-nav a::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-pink));
+  box-shadow: 0 0 10px var(--line-glow);
+  opacity: 0;
+  transform: scaleX(0.35);
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.nm-nav a:hover {
+  color: var(--color-fg);
+}
+.nm-nav a:hover:not([aria-current='page'])::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+.nm-nav a[aria-current='page'] {
+  color: var(--color-fg);
+  font-weight: 600;
+}
+
+.nm-brand-glyph {
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-pink));
+  color: #08070d;
+  box-shadow: 0 0 14px var(--line-glow);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.nm-brand-glyph.pulse-active {
+  transform: scale(1.1);
+  box-shadow: 0 0 22px var(--color-accent);
+}
+
+/* --- X-Ray Logic Inspector Drawer (from jrnl) -------------------------------------------------- */
+.xray-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--xray-width, 440px);
+  min-width: 280px;
+  max-width: 85vw;
+  z-index: 80;
+  background: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-left: 1px solid var(--color-line);
+  box-shadow: -12px 0 38px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  visibility: hidden;
+  pointer-events: none;
+}
+body.xray-open .xray-drawer {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+body.xray-resizing .xray-drawer {
+  transition: none !important;
+}
+.xray-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 10px;
+  cursor: ew-resize;
+  z-index: 90;
+  background: transparent;
+  user-select: none;
+}
+.xray-resizer::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 44px;
+  border-radius: 3px;
+  background: var(--color-line);
+  transition: all 0.15s ease;
+}
+.xray-resizer:hover::after,
+body.xray-resizing .xray-resizer::after {
+  background: var(--color-accent);
+  height: 68px;
+  box-shadow: 0 0 12px var(--color-accent);
+}
+.xray-resizer:hover,
+body.xray-resizing .xray-resizer {
+  background: rgba(189, 147, 249, 0.1);
+}
+@media (max-width: 768px) {
+  body.xray-open {
+    padding-right: 0 !important;
+  }
+  .xray-drawer {
+    width: 100% !important;
+    max-width: 100vw !important;
+  }
+  .xray-resizer {
+    display: none !important;
+  }
+}
+
 @keyframes hm-fade-up {
   from {
     opacity: 0;
@@ -185,14 +510,17 @@
   }
 }
 .skeleton {
-  background: linear-gradient(90deg, var(--skeleton-a, #1b1b1b) 0, var(--skeleton-b, #262626) 40%, var(--skeleton-a, #1b1b1b) 80%);
+  background: linear-gradient(90deg, var(--skeleton-a, #171425) 0, var(--skeleton-b, #231e38) 40%, var(--skeleton-a, #171425) 80%);
   background-size: 400px 100%;
   animation: hm-shimmer 1.2s infinite linear;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .anim-up,
-  .skeleton {
+  .skeleton,
+  .nm-aurora-blob,
+  .xray-drawer {
     animation: none;
+    transition: none;
   }
 }

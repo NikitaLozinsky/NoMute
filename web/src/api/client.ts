@@ -1,3 +1,4 @@
+import { recordXRayTrace, type XRayMethod } from '../lib/xray';
 import type {
   AdminUserDetailOut,
   AdminUsersOut,
@@ -145,13 +146,42 @@ export async function request<T>(method: string, path: string, opts: RequestOpts
   } else if (opts.form) {
     body = opts.form;
   }
+  const t0 = performance.now();
+  const xrayMethod = (method.toUpperCase() as XRayMethod) || 'GET';
   let res: Response;
   try {
     res = await fetch(path, { method, headers, body, credentials: 'include', signal: opts.signal });
   } catch (e) {
+    if ((e as Error).name !== 'AbortError') {
+      recordXRayTrace({
+        method: xrayMethod,
+        url: path,
+        status: 0,
+        source: 'network',
+        clientMs: performance.now() - t0,
+        payload: opts.json ?? opts.form,
+        error: 'Нет связи с сервером',
+      });
+    }
     if ((e as Error).name === 'AbortError') throw e;
     throw new ApiError(0, 'Нет связи с сервером');
   }
+  const serverRaw = res.headers.get('X-Exec-Time-Ms');
+  const serverMs = serverRaw ? parseFloat(serverRaw) : null;
+  const handlerHeader = res.headers.get('X-Hub-Handler');
+  const cl = res.headers.get('content-length');
+  const responseBytes = cl ? parseInt(cl, 10) : null;
+  recordXRayTrace({
+    method: xrayMethod,
+    url: path,
+    status: res.status,
+    source: 'network',
+    clientMs: performance.now() - t0,
+    serverMs: Number.isFinite(serverMs) ? serverMs : null,
+    handlerHeader,
+    responseBytes: Number.isFinite(responseBytes) ? responseBytes : null,
+    payload: opts.json ?? opts.form,
+  });
   if (res.status === 401) onUnauthorized(path);
   if (!res.ok) throw await errorFromResponse(res);
   if (res.status === 204) return undefined as T;
@@ -166,7 +196,16 @@ const CACHE_TTL = 3 * 60 * 1000;
 
 export async function cachedGet<T>(path: string, signal?: AbortSignal, fresh = false): Promise<T> {
   const hit = cache.get(path);
-  if (!fresh && hit && Date.now() - hit.at < CACHE_TTL) return hit.data as T;
+  if (!fresh && hit && Date.now() - hit.at < CACHE_TTL) {
+    recordXRayTrace({
+      method: 'GET',
+      url: path,
+      status: 200,
+      source: 'cache',
+      clientMs: 0.2,
+    });
+    return hit.data as T;
+  }
   const data = await request<T>('GET', path, { signal });
   cache.set(path, { at: Date.now(), data });
   return data;
@@ -190,6 +229,7 @@ export function uploadWithProgress<T>(
   method = 'POST',
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    const t0 = performance.now();
     const xhr = new XMLHttpRequest();
     xhr.open(method, url);
     xhr.withCredentials = true;
@@ -204,6 +244,19 @@ export function uploadWithProgress<T>(
       } catch {
         data = undefined;
       }
+      const serverRaw = xhr.getResponseHeader('X-Exec-Time-Ms');
+      const serverMs = serverRaw ? parseFloat(serverRaw) : null;
+      recordXRayTrace({
+        method: (method.toUpperCase() as XRayMethod) || 'POST',
+        url,
+        status: xhr.status,
+        source: 'network',
+        clientMs: performance.now() - t0,
+        serverMs: serverMs !== null && Number.isFinite(serverMs) ? serverMs : null,
+        handlerHeader: xhr.getResponseHeader('X-Hub-Handler'),
+        responseBytes: xhr.responseText ? xhr.responseText.length : null,
+        payload: form,
+      });
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(data as T);
       } else {
