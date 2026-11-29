@@ -640,7 +640,7 @@ class AssistantTextIn(BaseModel):
 
 ImportSource = Literal["yandex", "spotify"]
 ImportMethod = Literal["device", "token", "profile", "file"]  # file: a Spotify export (POST /api/imports/spotify)
-ImportMode = Literal["economy", "full"]
+ImportMode = Literal["economy", "full", "metadata"]
 
 
 class ImportIn(BaseModel):
@@ -740,6 +740,21 @@ class ImportItemsOut(BaseModel):
 
 class ImportPickOut(BaseModel):
     download_item_id: int
+
+
+class ImportBatchIn(BaseModel):
+    """Selective download or exclusion of import rows (explicit list, or whole filtered pool minus `exclude_ids`)."""
+
+    item_ids: list[int] | None = None
+    exclude_ids: list[int] | None = None
+    collection_id: int | None = None
+    match: str | None = None
+    status: str | None = None
+
+
+class ImportBatchOut(BaseModel):
+    acted: int
+    skipped: int = 0
 
 
 # --- misc ---------------------------------------------------------------------------------

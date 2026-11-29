@@ -16,21 +16,35 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from app.catalog.yandex import yandex_client, yandex_track_row
 from app.imports.sources.base import AuthPending, SnapCollection, SnapItem, Snapshot, SourceError
-from app.net import make_client
+from app.net import make_client, request_with_backoff
 
 OAUTH = "https://oauth.yandex.ru"
 # the Yandex Music app's own OAuth client (public: shipped in the app, documented by MarshalX/yandex-music)
 CLIENT_ID = "23cabbbdc6cd418abb4b39c32c41195d"
 CLIENT_SECRET = "53bc75238f0c4d08a118e51fe9203300"
 LIKES_KIND = 3  # the playlist kind of «Мне нравится»
-TRACKS_CHUNK = 200
+TRACKS_CHUNK = 100
 MAX_DISLIKES = 2000
-_LOGIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-_HOST_RE = re.compile(r"^(?:www\.|m\.)?music\.yandex\.[a-z]{2,3}$")
+
+
+def _retry_ym(fn: Any, attempts: int = 3) -> Any:
+    """Retry transient yandex_music network/timeout errors while keeping fail-fast on auth/not-found."""
+    import time
+    from yandex_music.exceptions import NetworkError, TimedOutError
+
+    for idx in range(attempts):
+        try:
+            return fn()
+        except (TimedOutError, NetworkError):
+            if idx + 1 >= attempts:
+                raise
+            time.sleep(0.8 * (idx + 1))
+_LOGIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,95}$")
+_HOST_RE = re.compile(r"^(?:www\.|m\.|next\.)?music\.yandex\.[a-z]{2,3}$")
 
 
 # --- sign-in by code -------------------------------------------------------------------------------
@@ -39,11 +53,18 @@ _HOST_RE = re.compile(r"^(?:www\.|m\.)?music\.yandex\.[a-z]{2,3}$")
 async def device_start(device_id: str) -> dict[str, Any]:
     """Asks Yandex for a sign-in code: {device_code, user_code, verification_url, interval, expires_in}."""
     try:
-        async with make_client(http2=False) as c:
-            r = await c.post(f"{OAUTH}/device/code",
-                             data={"client_id": CLIENT_ID, "device_id": device_id, "device_name": "HomeMusic"})
+        async with make_client(http2=False, timeout=20) as c:
+            r = await request_with_backoff(
+                c,
+                "POST",
+                f"{OAUTH}/device/code",
+                retries=3,
+                base_delay=0.7,
+                data={"client_id": CLIENT_ID, "device_id": device_id, "device_name": "NoMute"},
+            )
     except Exception as e:
-        raise SourceError(f"Яндекс не ответил: {e}") from e
+        msg = str(e) or type(e).__name__
+        raise SourceError(f"Яндекс не ответил ({msg})") from e
     if r.status_code != 200 or "device_code" not in r.text:
         raise SourceError(f"Яндекс не выдал код входа (HTTP {r.status_code})")
     return r.json()
@@ -74,18 +95,20 @@ async def device_poll(device_code: str) -> str:
 
 
 def profile_login(text: str) -> str:
-    """`music.yandex.ru/users/<login>/playlists/3` (any page of the profile) or a bare login → the login."""
+    """`music.yandex.ru/users/<login>/playlists/3` (any page of the profile) or a bare login/email → login."""
     raw = (text or "").strip()
+    if raw.startswith("@") and "/" not in raw and "yandex." not in raw.lower():
+        raw = raw[1:].strip()
     if _LOGIN_RE.match(raw) and "yandex." not in raw.lower():
         return raw
     if "://" not in raw:
         raw = "https://" + raw
     p = urlparse(raw)
-    parts = [x for x in p.path.split("/") if x]
+    parts = [unquote(x) for x in p.path.split("/") if x]
     if _HOST_RE.match((p.hostname or "").lower()) and len(parts) >= 2 and parts[0] == "users":
         if _LOGIN_RE.match(parts[1]):
             return parts[1]
-    raise SourceError("Нужна ссылка на профиль: music.yandex.ru/users/<логин>/playlists/3")
+    raise SourceError("Нужна ссылка на профиль вида music.yandex.ru/users/<логин>/playlists/3 либо логин/почта Яндекса")
 
 
 # --- the collection --------------------------------------------------------------------------------
@@ -118,7 +141,8 @@ def _track_items(client: Any, shorts: list[Any], *, liked: bool = False) -> list
     missing = [s.track_id for s in shorts if getattr(s, "track", None) is None]
     full: dict[str, Any] = {}
     for i in range(0, len(missing), TRACKS_CHUNK):
-        for t in client.tracks(missing[i:i + TRACKS_CHUNK]) or []:
+        chunk = missing[i:i + TRACKS_CHUNK]
+        for t in _retry_ym(lambda ch=chunk: client.tracks(ch)) or []:
             full[str(t.id)] = t
     items: list[SnapItem] = []
     seen: set[str] = set()
@@ -153,35 +177,36 @@ def fetch_snapshot(client: Any, owner: str | int | None, *, signed_in: bool) -> 
             acc = client.me.account if client.me else None
             account = (acc.login or acc.display_name) if acc else account
         snap = Snapshot(account=account)
-        likes = client.users_likes_tracks(owner)
+        likes = _retry_ym(lambda: client.users_likes_tracks(owner))
         # newest first, as in the app
         snap.collections.append(SnapCollection(
             kind="likes", external_id="likes", title="Мне нравится",
             items=_track_items(client, list(likes.tracks or []) if likes else [], liked=True)))
-        for pl in client.users_playlists_list(owner) or []:
+        for pl in _retry_ym(lambda: client.users_playlists_list(owner)) or []:
             if pl.kind == LIKES_KIND or not pl.track_count:
                 continue
-            full = client.users_playlists(pl.kind, pl.owner.uid if pl.owner else owner)
+            uid = pl.owner.uid if pl.owner else owner
+            full = _retry_ym(lambda k=pl.kind, u=uid: client.users_playlists(k, u))
             items = _track_items(client, list(full.tracks or [])) if full else []
             if items:
                 snap.collections.append(SnapCollection(kind="playlist", external_id=f"{pl.uid or owner}:{pl.kind}",
                                                        title=pl.title or "Плейлист", items=items,
                                                        cover_url=_cover(pl)))
-        albums = [lk.album for lk in client.users_likes_albums(owner) or [] if getattr(lk, "album", None)]
+        albums = [lk.album for lk in _retry_ym(lambda: client.users_likes_albums(owner)) or [] if getattr(lk, "album", None)]
         if albums:
             snap.collections.append(SnapCollection(kind="albums", external_id="albums", title="Альбомы", items=[
                 SnapItem(external_id=str(a.id), raw={k: v for k, v in {
                     "artist": _names(a.artists), "title": a.title, "year": a.year, "track_count": a.track_count,
                     "cover_url": _cover(a)}.items() if v is not None})
                 for a in albums if a.title]))
-        artists = [lk.artist for lk in client.users_likes_artists(owner) or [] if getattr(lk, "artist", None)]
+        artists = [lk.artist for lk in _retry_ym(lambda: client.users_likes_artists(owner)) or [] if getattr(lk, "artist", None)]
         if artists:
             snap.collections.append(SnapCollection(kind="artists", external_id="artists", title="Исполнители", items=[
                 SnapItem(external_id=str(a.id), raw={k: v for k, v in {"name": a.name, "cover_url": _cover(a)}.items()
                                                      if v is not None})
                 for a in artists if a.name]))
         if signed_in:
-            dis = client.users_dislikes_tracks(owner)
+            dis = _retry_ym(lambda: client.users_dislikes_tracks(owner))
             shorts = list(dis.tracks or [])[:MAX_DISLIKES] if dis else []
             if shorts:
                 snap.collections.append(SnapCollection(kind="dislikes", external_id="dislikes", title="Не нравится",
@@ -204,7 +229,7 @@ def fetch(token: str | None, login: str | None) -> Snapshot:
 
     if token:
         try:
-            client = yandex_client(token).init()
+            client = _retry_ym(lambda: yandex_client(token).init())
         except UnauthorizedError as e:
             raise SourceError("Токен не подошёл или устарел — войдите заново") from e
         except YandexMusicError as e:

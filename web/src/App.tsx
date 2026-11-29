@@ -2,13 +2,14 @@ import { setListeningAccount } from './lib/plays';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ApiError, UNAUTHORIZED_EVENT, api, errorMessage, invalidateCache } from './api/client';
 import type { MeOut } from './api/types';
+import { DesktopSidebar } from './components/DesktopSidebar';
 import { MiniPlayer, PlayerSpacer } from './components/MiniPlayer';
 import { LogicInspector } from './components/LogicInspector';
 import { Overlays } from './components/Overlays';
 import { TabBar, type Tab } from './components/TabBar';
 import { AuroraBackdrop, TopBar } from './components/TopBar';
 import { ErrorState, Spinner, cx } from './components/ui';
-import { STANDALONE } from './lib/embedded';
+import { EMBEDDED, STANDALONE } from './lib/embedded';
 import { applyAuroraForRoute } from './lib/theme';
 import { hubEvents } from './lib/events';
 import { restoreListening, stopListening } from './lib/listen';
@@ -68,9 +69,9 @@ const ROUTES: RouteDef[] = [
   ['/album/:ref', 'search', (p) => <AlbumPage key={p.ref} refId={p.ref} />],
   ['/mix/:id', 'search', (p) => <MixPage key={p.id} id={Number(p.id)} />],
   ['/taste', 'search', () => <TastePage />],
-  ['/downloads', 'downloads', () => <DownloadsPage />],
-  ['/downloads/:id', 'downloads', (p) => <DownloadDetailPage key={p.id} id={Number(p.id)} />],
-  ['/library', 'library', (_, r) => <LibraryPage initialQuery={r.query.get('q') ?? ''} />],
+  ['/downloads', 'library', () => <DownloadsPage />],
+  ['/downloads/:id', 'library', (p) => <DownloadDetailPage key={p.id} id={Number(p.id)} />],
+  ['/library', 'library', (_, r) => <LibraryPage initialQuery={r.query.get('q') ?? ''} initialTab={r.query.get('tab') === 'downloads' ? 'downloads' : 'media'} />],
   ['/library/album/:id', 'library', (p) => <LibraryAlbumPage key={p.id} id={Number(p.id)} />],
   ['/assistant', 'assistant', (_, r) => <AssistantPage chatId={Number(r.query.get('chat')) || null} />],
   ['/assistant/chats', 'assistant', () => <AssistantChatsPage />],
@@ -210,13 +211,23 @@ export function App() {
   const fullPlayer = route.path === '/player';
   // the admin's analytics are wide (tables, two columns on a desktop)
   const wide = route.path.startsWith('/admin/');
+  const desktopShell = !EMBEDDED && !fullPlayer;
   return (
     <SessionContext.Provider value={{ me, logout }}>
       <AuroraBackdrop />
-      {!fullPlayer && <TopBar wide={wide} activeTab={resolved?.tab ?? null} routePath={route.path} last={lastByTab} />}
-      <main className={cx('relative z-10 mx-auto min-h-dvh', wide ? 'max-w-6xl' : 'max-w-2xl', !fullPlayer && 'pb-[calc(var(--tabbar-h)+16px+env(safe-area-inset-bottom))]')}>
-        {resolved?.node}
-        {!fullPlayer && <PlayerSpacer />}
+      {desktopShell && <DesktopSidebar activeTab={resolved?.tab ?? null} routePath={route.path} />}
+      {!fullPlayer && <TopBar wide={wide} activeTab={resolved?.tab ?? null} routePath={route.path} />}
+      <main
+        className={cx(
+          'relative z-10 min-h-[calc(100dvh-var(--topbar-h,0px))]',
+          desktopShell && 'md:pl-60 lg:pl-64',
+          !fullPlayer && 'pb-[calc(var(--tabbar-h)+16px+env(safe-area-inset-bottom))] md:pb-6',
+        )}
+      >
+        <div className={cx('mx-auto w-full', wide ? 'max-w-7xl' : 'max-w-2xl md:max-w-6xl xl:max-w-7xl md:px-4 lg:px-6')}>
+          {resolved?.node}
+          {!fullPlayer && <PlayerSpacer />}
+        </div>
       </main>
       {!fullPlayer && (
         <>

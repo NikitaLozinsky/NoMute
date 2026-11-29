@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api/client';
-import type { AdminUserOut, InviteOut } from '../api/types';
+import type { AdminUserOut, InviteOut, ServerConnectInfo } from '../api/types';
 import { Icon } from '../components/Icon';
+import { ServerConnectCard } from '../components/ServerConnectCard';
 import { Button, Empty, ErrorState, Field, IconButton, PageHeader, SectionTitle, Segmented, Sheet, SkeletonRows, cx } from '../components/ui';
 import { fmtDate, fmtUsd, fmtWhen, parseTime, plural } from '../lib/format';
 import { useAsync } from '../lib/hooks';
@@ -20,6 +21,7 @@ const DAYS = [
 export function AdminPage() {
   const users = useAsync((s) => api.adminUsers(s), []);
   const invites = useAsync((s) => api.invites(s), []);
+  const connectInfo = useAsync((s) => api.serverConnect(s), []);
   const [creating, setCreating] = useState(false);
   const [shown, setShown] = useState<InviteOut>();
 
@@ -57,6 +59,8 @@ export function AdminPage() {
           <Tile label="Песен всего" value={String(d.library_tracks)} />
         </div>
       )}
+
+      <ServerConnectCard compact />
 
       <SectionTitle
         right={
@@ -130,7 +134,7 @@ export function AdminPage() {
           setShown(inv);
         }}
       />
-      <InviteSheet invite={shown} onClose={() => setShown(undefined)} />
+      <InviteSheet invite={shown} connectInfo={connectInfo.data} onClose={() => setShown(undefined)} />
     </div>
   );
 }
@@ -259,21 +263,26 @@ function CreateInviteSheet({ open, onClose, onCreated }: { open: boolean; onClos
   );
 }
 
-function inviteMessage(inv: InviteOut, hubUrl: string): string {
-  const apk = `${hubUrl.replace(/\/$/, '')}/app/latest.apk`;
+function inviteMessage(inv: InviteOut, hubUrl: string, musicUrl?: string): string {
+  const base = hubUrl.replace(/\/$/, '');
+  const webLink = `${base}/#/login?code=${encodeURIComponent(inv.code)}`;
+  const apk = `${base}/app/latest.apk`;
   return [
     `Приглашение в NoMute${inv.note ? ` для: ${inv.note}` : ''}.`,
-    `1. Установите приложение: ${apk}`,
-    '2. На экране входа нажмите «Далее», затем «Регистрация по коду».',
-    `3. Введите код ${inv.code} и придумайте имя и пароль.`,
-    `Код действует до ${fmtDate(inv.expires_at)}.`,
+    `• Веб-сайт (сразу с кодом): ${webLink}`,
+    `• Android APK: ${apk}`,
+    musicUrl && musicUrl !== hubUrl ? `• Сервер библиотеки (в приложении): ${musicUrl}` : `• Адрес сервера: ${base}`,
+    `Код приглашения: ${inv.code} (действует до ${fmtDate(inv.expires_at)})`,
   ].join('\n');
 }
 
-function InviteSheet({ invite, onClose }: { invite?: InviteOut; onClose: () => void }) {
+function InviteSheet({ invite, connectInfo, onClose }: { invite?: InviteOut; connectInfo?: ServerConnectInfo; onClose: () => void }) {
   const { me } = useSession();
   if (!invite) return null;
-  const text = inviteMessage(invite, me.public_hub_url || window.location.origin);
+  const hubBase = connectInfo?.recommended_web_url || me.public_hub_url || window.location.origin;
+  const musicBase = connectInfo?.recommended_music_url || me.public_music_url || undefined;
+  const directWebUrl = `${hubBase.replace(/\/$/, '')}/#/login?code=${encodeURIComponent(invite.code)}`;
+  const text = inviteMessage(invite, hubBase, musicBase);
   const copy = async (what: string, done: string) => toast((await copyText(what)) ? done : 'Не удалось скопировать', 'success');
   return (
     <Sheet open onClose={onClose} title="Код приглашения">
@@ -289,8 +298,11 @@ function InviteSheet({ invite, onClose }: { invite?: InviteOut; onClose: () => v
               Отправить
             </Button>
           )}
+          <Button variant="primary" icon="link" block onClick={() => void copy(directWebUrl, 'Ссылка-приглашение скопирована')}>
+            Ссылка входа
+          </Button>
           <Button icon="paste" block onClick={() => void copy(text, 'Сообщение скопировано')}>
-            Скопировать
+            Текст
           </Button>
         </div>
         <button type="button" className="min-h-11 text-sm font-semibold text-accent" onClick={() => void copy(invite.code, 'Код скопирован')}>

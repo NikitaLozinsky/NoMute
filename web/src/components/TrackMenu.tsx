@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api/client';
 import { setDisliked, useDisliked, type DislikeTarget } from '../lib/dislikes';
 import { STANDALONE } from '../lib/embedded';
+import { downloadTrackToDevice } from '../lib/deviceDownload';
 import { addToQueue, next, playNext, stopListening, useListen, type ListenTrack } from '../lib/listen';
 import { canPlayAll } from '../lib/player';
 import { enc, navigate } from '../lib/router';
@@ -145,6 +146,17 @@ function TrackMenu({ track, extra, inPlayer, onClose }: { track: MenuTrack; extr
             label="Добавить в плейлист"
             hint={track.nd_song_id ? undefined : 'Трек скачается в библиотеку'}
             onClick={() => setPicking(true)}
+          />
+        )}
+        {track.ref && (
+          <MenuItem
+            icon="install"
+            label="Скачать файл на устройство"
+            hint="Сохранит аудио напрямую на это устройство, не занимая сервер"
+            onClick={() => {
+              onClose();
+              downloadTrackToDevice(track.ref as string, `${track.artist} - ${track.title}`);
+            }}
           />
         )}
         {extra?.map((x) => (

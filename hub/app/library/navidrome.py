@@ -233,6 +233,28 @@ def admin_client() -> NavidromeClient:
     return NavidromeClient(s.navidrome_admin_user, s.navidrome_admin_password)
 
 
+async def resolved_admin_client() -> NavidromeClient:
+    """Return a working admin NavidromeClient: configured admin creds first, else first DB admin user."""
+    nd = admin_client()
+    try:
+        await nd.ping()
+        return nd
+    except AuthError:
+        await nd.aclose()
+    from sqlalchemy import select
+    from app.auth import user_navidrome
+    from app.db import session_scope
+    from app.models import User
+
+    async with session_scope() as s:
+        admin = (
+            await s.execute(select(User).where(User.is_admin.is_(True)).order_by(User.id.asc()).limit(1))
+        ).scalar_one_or_none()
+        if admin is not None:
+            return user_navidrome(admin)
+    return admin_client()
+
+
 class NavidromeUserExists(Exception):
     """Navidrome already has a user with this name."""
 

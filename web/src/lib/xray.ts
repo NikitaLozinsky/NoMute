@@ -189,6 +189,11 @@ function describePipeline(method: XRayMethod, url: string, source: XRaySource, h
     handler = fallbackHandler('app.api.plays.*');
     service = 'app.plays + app.favorites';
     storage = 'SQLite (play_events) + Navidrome Scrobble';
+  } else if (clean.startsWith('/api/server/') || clean.startsWith('/api/showcase') || clean === '/healthz') {
+    clientCall = clean.includes('showcase') ? 'api.showcase()' : 'api.serverConnect()';
+    handler = fallbackHandler('Java :: SystemController');
+    service = 'NoMute Java 21 Core (NetworkDiscovery / ShowcaseService)';
+    storage = clean.includes('showcase') ? 'SQLite (nomute.db :: showcase_items)' : 'Host NetworkInterface + Sidecar Probes';
   } else if (clean.startsWith('/api/admin') || clean.startsWith('/api/insights') || clean.startsWith('/api/system')) {
     clientCall = 'api.admin / insights()';
     handler = fallbackHandler('app.api.admin / insights.*');

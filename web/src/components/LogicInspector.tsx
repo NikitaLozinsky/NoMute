@@ -115,7 +115,7 @@ export function LogicInspector() {
             <span className="truncate">Рентген логики и трафика</span>
           </div>
           <div className="truncate text-[11px] text-muted">
-            Client → FastAPI Handler → Service → Storage / Upstream
+            Client → Java 21 Gateway → Controller / Sidecar → Storage
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -213,6 +213,11 @@ function TraceCard({ trace }: { trace: XRayTrace }) {
         {trace.serverMs !== null && (
           <span className="rounded bg-accent/15 px-1.5 py-0.5 text-accent">
             server {trace.serverMs.toFixed(1)} ms
+          </span>
+        )}
+        {trace.pipeline.handler.startsWith('Java ::') && (
+          <span className="rounded bg-[#50fa7b]/15 px-1.5 py-0.5 font-semibold text-[#50fa7b]">
+            Java 21
           </span>
         )}
         <span className="rounded bg-raised px-1.5 py-0.5 text-muted">

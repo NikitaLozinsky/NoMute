@@ -19,7 +19,7 @@ export function WaveCard() {
       onClick={() => void startWave(null, path.startsWith('/home') ? 'home_card' : 'catalog_card')}
       disabled={starting !== null}
       aria-label="Моя волна: слушать"
-      className="mx-4 mt-3 flex w-[calc(100%-2rem)] items-center gap-3 rounded-xl bg-raised p-3 text-left transition hover:bg-hover disabled:opacity-80"
+      className="nm-spotlight nm-tile mx-4 mt-3 flex w-[calc(100%-2rem)] items-center gap-3 p-3 text-left disabled:opacity-80"
     >
       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent/50 text-on-accent">
         {busy ? <Spinner size={24} /> : <Icon name="wave" size={30} />}

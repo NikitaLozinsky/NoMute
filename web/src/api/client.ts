@@ -427,10 +427,14 @@ export const api = {
     return request<ImportOut>('POST', '/api/imports/spotify', { form });
   },
   importGet: (id: number, signal?: AbortSignal) => request<ImportOut>('GET', `/api/imports/${id}`, { signal }),
-  importItems: (id: number, q: { collection_id?: number; status?: string; match?: string; offset?: number; limit?: number }, signal?: AbortSignal) =>
+  importItems: (id: number, q: { collection_id?: number; status?: string; match?: string; q?: string; offset?: number; limit?: number }, signal?: AbortSignal) =>
     request<ImportItemsOut>('GET', withQuery(`/api/imports/${id}/items`, q), { signal }),
   importStart: (id: number, body: ImportStartIn) => request<ImportOut>('POST', `/api/imports/${id}/start`, { json: body }),
   importDownloadAll: (id: number) => request<ImportOut>('POST', `/api/imports/${id}/download_all`),
+  importDownloadSelected: (id: number, body: import('./types').ImportBatchIn) =>
+    request<import('./types').ImportBatchOut>('POST', `/api/imports/${id}/download_selected`, { json: body }),
+  importSkipSelected: (id: number, body: import('./types').ImportBatchIn) =>
+    request<import('./types').ImportBatchOut>('POST', `/api/imports/${id}/skip_selected`, { json: body }),
   importSync: (id: number) => request<ImportOut>('POST', `/api/imports/${id}/sync`),
   importForgetToken: (id: number) => request<ImportOut>('DELETE', `/api/imports/${id}/token`),
   importCancel: (id: number) => request<ImportOut>('POST', `/api/imports/${id}/cancel`),
@@ -458,6 +462,19 @@ export const api = {
   chats: (signal?: AbortSignal) => request<ChatBriefOut[]>('GET', '/api/assistant/chats', { signal }),
   savedChat: (id: number, signal?: AbortSignal) => request<ChatSavedOut>('GET', `/api/assistant/chats/${id}`, { signal }),
   deleteChat: (id: number) => request<OkOut>('DELETE', `/api/assistant/chats/${id}`),
+
+  // Stage 2 Java Server endpoints
+  serverConnect: (signal?: AbortSignal) => request<import('./types').ServerConnectInfo>('GET', '/api/server/connect', { signal }),
+  localMusic: (signal?: AbortSignal) => request<import('./types').OsMusicInfo>('GET', '/api/server/local-music', { signal }),
+  importLocalMusic: (folders?: string[]) =>
+    request<import('./types').OsMusicImportResult>('POST', '/api/server/local-music/import', {
+      json: folders ? { folders } : {},
+    }),
+  remoteDownload: (body: { target_url: string; username?: string; password?: string; body: DownloadIn }) =>
+    request<DownloadBatchOut>('POST', '/api/server/remote-download', { json: body }),
+  showcase: (signal?: AbortSignal) => request<import('./types').ShowcaseResponse>('GET', '/api/showcase', { signal }),
+  createShowcaseItem: (body: import('./types').CreateShowcaseIn) => request<import('./types').ShowcaseItem>('POST', '/api/showcase/items', { json: body }),
+  deleteShowcaseItem: (id: number) => request<OkOut>('DELETE', `/api/showcase/items/${id}`),
 };
 
 export const libraryCoverUrl = (albumId: number, size = 300, bust?: string | number) =>
@@ -465,5 +482,10 @@ export const libraryCoverUrl = (albumId: number, size = 300, bust?: string | num
 
 /** Audio of a catalog track for `<audio src>`; the Hub picks the file on the first request if needed. */
 export const listenStreamUrl = (ref: string) => withQuery('/api/listen/stream', { ref });
+
+export const listenFileUrl = (ref: string, filename?: string) =>
+  withQuery('/api/listen/file', { ref, ...(filename ? { filename } : {}) });
+
+export const importExportUrl = (id: number) => `/api/imports/${id}/export`;
 
 export const uploadCoverUrl = (uploadId: number) => `/api/uploads/${uploadId}/cover`;

@@ -1,6 +1,9 @@
 # Navidrome config (mounted read-only at /config/navidrome.toml).
 # Most settings come from ND_* env vars in docker-compose.yml; this file holds what env vars can't express.
 
+# Match NoMute's dark violet palette out of the box (user can still override in Navidrome Personal settings).
+DefaultTheme = "Dracula"
+
 # Stable IDs: the Hub writes its own UUID tags into every file it imports.
 # Navidrome builds track/album PIDs from them, so renaming, retagging and moving files
 # keeps the same IDs (playlists, stars and play counts survive library edits).

@@ -4,12 +4,13 @@
 #   - watchdog that kills stale tunnel sessions (so the ports are freed for a reconnect)
 #   - nft guard: 4533/8080 reachable only from loopback
 #   - Caddy sites: https://<ip>:8444 -> Navidrome, https://<ip>:8445 -> Hub (Let's Encrypt certificate for the IP)
-# Usage: setup-vps.sh <public-ip> "<tunnel public key line>"
+# Usage: setup-vps.sh <public-ip> "<tunnel public key line>" [site-host]
 # Other services on the VPS are not touched. Every changed file is backed up first.
 set -euo pipefail
 
 PUBLIC_IP=${1:?public ip}
 PUBKEY=${2:?tunnel public key}
+SITE_HOST=${3:-${SITE_HOST:-$PUBLIC_IP}}
 MUSIC_PORT=${MUSIC_PORT:-8444}
 HUB_PORT=${HUB_PORT:-8445}
 USER_NAME=homemusic-tunnel
@@ -17,11 +18,19 @@ USER_HOME=/var/lib/$USER_NAME
 BACKUP=/root/homemusic-gateway-backup/$(date +%Y%m%d-%H%M%S)
 CADDYFILE=/etc/caddy/Caddyfile
 
-mkdir -p "$BACKUP"
+mkdir -p "$BACKUP" /etc/caddy
 backup() { for f in "$@"; do [ -e "$f" ] && cp -a --parents "$f" "$BACKUP"/ || true; done; }
 backup "$CADDYFILE" /etc/ssh/sshd_config.d/61-homemusic-tunnel.conf "$USER_HOME/.ssh/authorized_keys" \
   /usr/local/sbin/homemusic-tunnel-watchdog /etc/systemd/system/homemusic-tunnel-watchdog.service \
   /etc/homemusic/guard.nft /etc/systemd/system/homemusic-guard-firewall.service
+
+# 0. Ensure Caddy is installed (if missing)
+if ! command -v caddy >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq caddy
+fi
+[ -f "$CADDYFILE" ] || : > "$CADDYFILE"
 
 # 1. Tunnel user
 if ! id "$USER_NAME" >/dev/null 2>&1; then
@@ -160,18 +169,31 @@ systemctl daemon-reload
 systemctl enable --now homemusic-guard-firewall.service homemusic-tunnel-watchdog.service
 systemctl restart homemusic-guard-firewall.service homemusic-tunnel-watchdog.service
 
+# Open public HTTPS ports in UFW if active (do not touch existing SSH/443/3proxy rules)
+if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
+  ufw allow "${MUSIC_PORT}/tcp" comment "NoMute Navidrome HTTPS" >/dev/null || true
+  ufw allow "${HUB_PORT}/tcp" comment "NoMute Hub HTTPS" >/dev/null || true
+fi
+
 # 5. Caddy sites (managed block between markers, replaced on every run)
+# Keep existing :443 services untouched without adding automatic :80/:443 listeners.
+TLS_LINE=""
+if [ "$SITE_HOST" = "$PUBLIC_IP" ]; then
+  TLS_LINE=$'\ttls internal'
+fi
 BLOCK=$(cat <<EOF
 # >>> homemusic (managed by HomeMusic gateway/vps/setup-vps.sh; edit there)
-# Navidrome (Subsonic API, players: Tempus) and the Hub (PWA) arrive over the homemusic-tunnel reverse SSH tunnel.
-${PUBLIC_IP}:${MUSIC_PORT} {
+# Navidrome (Subsonic API, players: Tempus) and NoMute Java/Hub (PWA) arrive over the homemusic-tunnel reverse SSH tunnel.
+${SITE_HOST}:${MUSIC_PORT} {
+${TLS_LINE}
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:4533
 }
 
-${PUBLIC_IP}:${HUB_PORT} {
+${SITE_HOST}:${HUB_PORT} {
+${TLS_LINE}
 	encode zstd gzip
-	# SSE (/api/events) is flushed immediately; uploads up to 500 MB are streamed without a body limit.
+	# SSE (/api/events) is flushed immediately; uploads up to 250 MB are streamed cleanly.
 	reverse_proxy 127.0.0.1:8080 {
 		flush_interval -1
 	}
@@ -180,13 +202,23 @@ ${PUBLIC_IP}:${HUB_PORT} {
 EOF
 )
 TMP=$(mktemp)
-awk '/^# >>> homemusic/{skip=1} !skip{print} /^# <<< homemusic/{skip=0}' "$CADDYFILE" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > "$TMP"
+# Strip default Ubuntu placeholder ":80" block only if untouched stock Caddyfile, plus previous homemusic block
+awk '/^# >>> homemusic/{skip=1} !skip{print} /^# <<< homemusic/{skip=0}' "$CADDYFILE" \
+  | awk 'BEGIN{skip80=0} /^:80 \{/{skip80=1} !skip80{print} skip80 && /^\}/{skip80=0}' \
+  | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > "$TMP" || true
+if ! grep -q "auto_https" "$TMP"; then
+  TMP_GLOBAL=$(mktemp)
+  printf '{\n\tauto_https disable_redirects\n}\n\n' > "$TMP_GLOBAL"
+  cat "$TMP" >> "$TMP_GLOBAL"
+  mv "$TMP_GLOBAL" "$TMP"
+fi
 printf '\n%s\n' "$BLOCK" >> "$TMP"
 caddy fmt --overwrite "$TMP" >/dev/null 2>&1 || true
 caddy validate --config "$TMP" --adapter caddyfile
 install -m 644 -o root -g root "$TMP" "$CADDYFILE"
 rm -f "$TMP"
-systemctl reload caddy
+systemctl enable --now caddy
+systemctl reload caddy || systemctl restart caddy
 
 echo "OK. Backup of changed files: $BACKUP"
-echo "Navidrome: https://${PUBLIC_IP}:${MUSIC_PORT}   Hub: https://${PUBLIC_IP}:${HUB_PORT}"
+echo "Navidrome: https://${SITE_HOST}:${MUSIC_PORT}   Hub: https://${SITE_HOST}:${HUB_PORT}"

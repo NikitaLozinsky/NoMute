@@ -9,8 +9,9 @@ import { useAsync } from '../lib/hooks';
 import { notifyPermission, requestNotifyPermission, type NotifyPermission } from '../lib/notify';
 import { Link } from '../lib/router';
 import { setSmartEnabled, useSmartEnabled } from '../lib/smartShuffle';
+import { setStylePreset, STYLE_META, STYLE_PRESETS, THEME_META, toggleTheme, useStylePreset, useTheme } from '../lib/theme';
 import { attempt, confirmDialog, toast } from '../lib/ui';
-import { toggleXRay } from '../lib/xray';
+import { toggleXRay, useXRayState } from '../lib/xray';
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -29,6 +30,9 @@ export function MorePage() {
   const [perm, setPerm] = useState<NotifyPermission>(notifyPermission);
   const [canInstall, setCanInstall] = useState(!!deferredInstall);
   const smart = useSmartEnabled();
+  const theme = useTheme();
+  const stylePreset = useStylePreset();
+  const { traces } = useXRayState();
   const standalone = window.matchMedia('(display-mode: standalone)').matches;
 
   useEffect(() => {
@@ -82,7 +86,7 @@ export function MorePage() {
         </div>
       </div>
 
-      <ul className="mx-4 overflow-hidden rounded-xl bg-surface">
+      <ul className="nm-tile mx-4 overflow-hidden">
         {STANDALONE && <Item icon="sparkle" to="/assistant" title="Ассистент" sub="Скриншот, список или просьба — найдёт и скачает" />}
         {STANDALONE && (
           <Item
@@ -99,8 +103,65 @@ export function MorePage() {
         {me.is_admin && <Item icon="user" to="/admin" title="Пользователи и приглашения" sub="Расходы на ИИ, песни, коды для новых людей" />}
         {me.is_admin && <SoulseekSettings />}
         {/* the player is here: in the browser, and the app's own on Android */}
-        <Item icon="install" href="/app/latest.apk" title="Приложение для Android" sub="NoMute: офлайн, плеер в шторке, тот же аккаунт" />
-        <Item icon="sparkle" title="Рентген логики и трафика" sub="Трассировка запросов, сервисов и времени ответа (Alt+L)" onClick={() => toggleXRay()} />
+        <Item icon="install" href="/app/latest.apk" download="NoMute.apk" title="Скачать приложение для Android (APK)" sub="NoMute APK · также сохраняется в папке releases/ проекта" />
+        {STANDALONE && (
+          <>
+            <Item
+              icon="sun"
+              title="Тема оформления"
+              sub={`Сейчас: ${THEME_META[theme].label} · переключить (Alt+T)`}
+              onClick={() => toggleTheme()}
+              right={<span className="rounded-full bg-accent/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">{THEME_META[theme].label}</span>}
+            />
+            <li className="border-t border-line/60 px-4 py-3.5">
+              <div className="mb-2.5 flex items-center justify-between">
+                <div>
+                  <div className="text-[15px] font-medium">Стиль интерфейса</div>
+                  <div className="text-xs text-muted">Переключение в реальном времени (Alt+S · сейчас: {STYLE_META[stylePreset].name})</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {STYLE_PRESETS.map((preset) => {
+                  const selected = preset.id === stylePreset;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setStylePreset(preset.id)}
+                      className={cx(
+                        'nm-spotlight flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-all',
+                        selected
+                          ? 'border-accent bg-accent/12 shadow-[0_0_20px_var(--brand-soft)]'
+                          : 'border-line/70 bg-raised/70 hover:border-accent/40 hover:bg-hover/70',
+                      )}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-[13px] font-semibold text-fg">{preset.name}</span>
+                        <span className="flex items-center gap-1" aria-hidden="true">
+                          {preset.swatches.map((hex, idx) => (
+                            <span
+                              key={hex + idx}
+                              className="h-2.5 w-2.5 rounded-full border border-white/15"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </span>
+                      </div>
+                      <span className="text-[11px] leading-snug text-muted">{preset.subtitle}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </li>
+          </>
+        )}
+        <Item
+          icon="sparkle"
+          title="Рентген логики и трафика"
+          sub="Трассировка запросов, сервисов и времени ответа (Alt+L)"
+          onClick={() => toggleXRay()}
+          right={traces.length > 0 ? <span className="rounded-full bg-accent/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">{traces.length}</span> : undefined}
+        />
         {me.public_music_url && <Item icon="external" href={me.public_music_url} title="Navidrome" sub="Веб-интерфейс библиотеки" />}
         <Item
           icon="bell"
@@ -164,6 +225,7 @@ function Item({
   sub,
   to,
   href,
+  download,
   onClick,
   right,
   danger,
@@ -173,6 +235,7 @@ function Item({
   sub?: string;
   to?: string;
   href?: string;
+  download?: string;
   onClick?: () => void;
   right?: ReactNode;
   danger?: boolean;
@@ -184,7 +247,7 @@ function Item({
         <span className={cx('block', danger && 'text-danger')}>{title}</span>
         {sub && <span className="block truncate text-xs text-muted">{sub}</span>}
       </span>
-      {right ?? ((to || href || onClick) && <Icon name={href ? 'external' : 'chevron'} size={18} className="text-dim" />)}
+      {right ?? ((to || href || onClick) && <Icon name={download ? 'install' : href ? 'external' : 'chevron'} size={18} className="text-dim" />)}
     </>
   );
   const cls = 'flex min-h-16 w-full items-center gap-4 px-4 py-2 text-left hover:bg-fg/5';
@@ -195,7 +258,13 @@ function Item({
           {inner}
         </Link>
       ) : href ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>
+        <a
+          href={href}
+          download={download}
+          target={download ? undefined : '_blank'}
+          rel={download ? undefined : 'noopener noreferrer'}
+          className={cls}
+        >
           {inner}
         </a>
       ) : onClick ? (

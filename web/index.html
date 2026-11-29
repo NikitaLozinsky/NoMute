@@ -19,8 +19,15 @@
           } else {
             document.documentElement.setAttribute('data-theme', 'dark');
           }
+          var s = localStorage.getItem('nomute_style');
+          if (s === 'aurora' || s === 'capsule' || s === 'prism' || s === 'velvet') {
+            document.documentElement.setAttribute('data-style', s);
+          } else {
+            document.documentElement.setAttribute('data-style', 'capsule');
+          }
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'dark');
+          document.documentElement.setAttribute('data-style', 'capsule');
         }
       })();
     </script>

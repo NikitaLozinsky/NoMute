@@ -138,8 +138,11 @@ def test_track_version_and_unavailable_tracks():
     ("https://music.yandex.ru/users/music-blog/playlists/3", "music-blog"),
     ("music.yandex.ru/users/ivan.petrov/tracks", "ivan.petrov"),
     ("https://music.yandex.com/users/yamusic-bestsongs/playlists", "yamusic-bestsongs"),
+    ("https://music.yandex.ru/users/decopidoge2077%401hokage.ru/playlists/3", "decopidoge2077@1hokage.ru"),
     ("  music-blog ", "music-blog"),
-], ids=["likes-link", "no-scheme", "com-domain", "bare-login"])
+    ("decopidoge2077@1hokage.ru", "decopidoge2077@1hokage.ru"),
+    ("@music-blog", "music-blog"),
+], ids=["likes-link", "no-scheme", "com-domain", "url-encoded-email", "bare-login", "custom-domain-email", "at-handle"])
 def test_profile_login(text, login):
     assert yandex.profile_login(text) == login
 

@@ -1,0 +1,139 @@
+package ru.nomute.server.controller;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import ru.nomute.server.config.NoMuteProperties;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Strangler Fig reverse proxy forwarding un-migrated /api/**, /app/**, and /share-target routes
+ * to the Python media/worker sidecar while streaming SSE and audio payloads without buffering.
+ */
+@Controller
+@Order(Ordered.LOWEST_PRECEDENCE - 20)
+public class HubProxyController {
+
+    private static final Set<String> HOP_BY_HOP = Set.of(
+            "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+            "te", "trailer", "transfer-encoding", "upgrade", "http2-settings", "expect",
+            "host", "content-length"
+    );
+
+    private final NoMuteProperties props;
+    private final HttpClient proxyClient = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
+
+    public HubProxyController(NoMuteProperties props) {
+        this.props = props;
+    }
+
+    @RequestMapping({"/api/**", "/app/**", "/share-target"})
+    public StreamingResponseBody proxyToPythonSidecar(
+            HttpServletRequest req,
+            HttpServletResponse resp
+    ) throws IOException, InterruptedException {
+        String target = buildTargetUri(req);
+        byte[] bodyBytes = mayHaveBody(req.getMethod()) ? req.getInputStream().readAllBytes() : null;
+
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(target))
+                .timeout(Duration.ofMinutes(15));
+
+        for (String name : Collections.list(req.getHeaderNames())) {
+            String lower = name.toLowerCase();
+            if (HOP_BY_HOP.contains(lower)) continue;
+            for (String value : Collections.list(req.getHeaders(name))) {
+                builder.header(name, value);
+            }
+        }
+        if (req.getHeader("X-Forwarded-Host") == null && req.getHeader("Host") != null) {
+            builder.header("X-Forwarded-Host", req.getHeader("Host"));
+        }
+        if (req.getHeader("X-Forwarded-Proto") == null) {
+            builder.header("X-Forwarded-Proto", req.getScheme());
+        }
+
+        HttpRequest.BodyPublisher publisher = (bodyBytes != null && bodyBytes.length > 0)
+                ? HttpRequest.BodyPublishers.ofByteArray(bodyBytes)
+                : HttpRequest.BodyPublishers.noBody();
+        builder.method(req.getMethod(), publisher);
+
+        HttpResponse<InputStream> upstream;
+        try {
+            upstream = proxyClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+        } catch (IOException ex) {
+            resp.setStatus(HttpServletResponse.SC_BAD_GATEWAY);
+            resp.setContentType("application/json;charset=UTF-8");
+            resp.setHeader("X-Hub-Handler", "Java :: HubProxyController (sidecar unreachable)");
+            byte[] err = "{\"detail\":\"Медиа-воркер (Python Hub sidecar) недоступен\"}".getBytes(StandardCharsets.UTF_8);
+            return out -> out.write(err);
+        }
+
+        resp.setStatus(upstream.statusCode());
+        for (var entry : upstream.headers().map().entrySet()) {
+            String key = entry.getKey();
+            if (key == null) continue;
+            String lower = key.toLowerCase();
+            if (HOP_BY_HOP.contains(lower)) continue;
+            List<String> values = entry.getValue();
+            if ("x-hub-handler".equals(lower) && !values.isEmpty()) {
+                resp.setHeader("X-Hub-Handler", "[proxy -> hub] " + values.getFirst());
+                continue;
+            }
+            for (String val : values) {
+                resp.addHeader(key, val);
+            }
+        }
+        if (resp.getHeader("X-Hub-Handler") == null) {
+            resp.setHeader("X-Hub-Handler", "[proxy -> hub] " + req.getMethod() + " " + req.getRequestURI());
+        }
+
+        boolean isSse = upstream.headers().firstValue("content-type")
+                .map(v -> v.toLowerCase().contains("text/event-stream"))
+                .orElse(false);
+
+        return outputStream -> {
+            try (InputStream in = upstream.body()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    outputStream.write(buf, 0, n);
+                    if (isSse) {
+                        outputStream.flush();
+                    }
+                }
+            }
+        };
+    }
+
+    private String buildTargetUri(HttpServletRequest req) {
+        String base = props.pythonHubUrl().replaceAll("/+$", "");
+        String query = req.getQueryString();
+        return base + req.getRequestURI() + (query != null && !query.isEmpty() ? "?" + query : "");
+    }
+
+    private static boolean mayHaveBody(String method) {
+        return "POST".equalsIgnoreCase(method)
+                || "PUT".equalsIgnoreCase(method)
+                || "PATCH".equalsIgnoreCase(method)
+                || "DELETE".equalsIgnoreCase(method);
+    }
+}

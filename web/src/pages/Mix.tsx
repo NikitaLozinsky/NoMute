@@ -65,7 +65,7 @@ export function MixCard() {
 
   if (mix)
     return (
-      <Link to={`/mix/${mix.id}`} className="mx-4 mt-3 flex items-center gap-3 rounded-xl bg-raised p-3 transition hover:bg-hover" aria-label={`Микс дня: ${mix.title}`}>
+      <Link to={`/mix/${mix.id}`} className="nm-spotlight nm-tile mx-4 mt-3 flex items-center gap-3 p-3" aria-label={`Микс дня: ${mix.title}`}>
         <MixCover tracks={mix.tracks} className="h-20 w-20" />
         <div className="min-w-0 flex-1">
           <div className="text-xs font-semibold uppercase tracking-wide text-accent">Микс дня</div>
@@ -82,7 +82,7 @@ export function MixCard() {
 
   if (building)
     return (
-      <div className="mx-4 mt-3 flex items-center gap-3 rounded-xl bg-raised p-4" role="status">
+      <div className="nm-tile mx-4 mt-3 flex items-center gap-3 p-4" role="status">
         <Spinner className="text-accent" />
         <div className="min-w-0">
           <div className="font-bold">Собираем «Микс дня»</div>
@@ -93,8 +93,8 @@ export function MixCard() {
 
   if (onboarding)
     return (
-      <Link to="/taste" className="mx-4 mt-3 flex items-center gap-3 rounded-xl bg-accent/15 p-4 transition hover:bg-accent/20">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent">
+      <Link to="/taste" className="nm-spotlight nm-tile nm-tile-featured mx-4 mt-3 flex items-center gap-3 p-4">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_0_20px_var(--line-glow)]">
           <Icon name="sparkle" size={24} />
         </span>
         <div className="min-w-0 flex-1">
@@ -106,7 +106,7 @@ export function MixCard() {
     );
 
   return (
-    <div className="mx-4 mt-3 flex items-center gap-3 rounded-xl bg-raised p-4">
+    <div className="nm-tile mx-4 mt-3 flex items-center gap-3 p-4">
       <Icon name="sparkle" size={24} className="shrink-0 text-accent" />
       <div className="min-w-0 text-[13px] text-muted">
         <span className="font-semibold text-fg">«Микс дня»</span> появится в {settings.mix_hour}:00

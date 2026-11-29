@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, errorMessage, libraryCoverUrl, uploadCoverUrl } from '../api/client';
 import type { LibAlbumOut, ReleaseType, UploadOut, UploadTrackIn } from '../api/types';
 import { Icon } from '../components/Icon';
+import { OsMusicCard } from '../components/OsMusicCard';
 import { AlbumPicker, PlaylistPicker, type PlaylistPick } from '../components/pickers';
 import { Button, Checkbox, Cover, ErrorState, Field, IconButton, Loading, Notice, PageHeader, ProgressBar, Radio, SectionTitle, cx } from '../components/ui';
 import { fmtDuration, fmtSize, stripExt, toIntOrNull, tracksWord } from '../lib/format';
@@ -57,6 +58,7 @@ export function UploadPage() {
   const [rows, setRows] = useState<Record<number, RowState>>({});
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
 
   const [mode, setMode] = useState<'new' | 'existing'>('new');
@@ -213,12 +215,26 @@ export function UploadPage() {
     <div className="pb-28">
       <PageHeader title="Загрузить файлы" back="/more" />
 
+      <OsMusicCard onPickDeviceFolder={() => folderRef.current?.click()} />
+
       <div className="px-4">
         <input
           ref={fileRef}
           type="file"
           multiple
           accept={AUDIO_ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = '';
+            if (files.length) void startUpload(files);
+          }}
+        />
+        <input
+          ref={folderRef}
+          type="file"
+          multiple
+          {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
           className="hidden"
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []);
@@ -234,7 +250,7 @@ export function UploadPage() {
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-on-accent">
             <Icon name="upload" />
           </span>
-          <span className="font-semibold">Выбрать аудиофайлы</span>
+          <span className="font-semibold">Выбрать аудиофайлы или перетащить папку</span>
           <span className="text-xs text-muted">MP3, M4A, FLAC, OGG/Opus, WAV · до 500 МБ на файл</span>
         </button>
       </div>

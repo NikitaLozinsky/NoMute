@@ -287,8 +287,34 @@ tasks.register("recordHomeMusicTestsPassed") {
         new File(dir, head).text = "passed ${new Date().format('yyyy-MM-dd HH:mm:ss')}\n"
     }
 }
+tasks.register("syncHomemusicApksToReleases") {
+    doLast {
+        def releasesDir = new File(rootProject.projectDir.parentFile, "releases")
+        releasesDir.mkdirs()
+        def apkOutDir = new File(buildDir, "outputs/apk/homemusic")
+        if (!apkOutDir.exists()) return
+        def apks = fileTree(apkOutDir) { include "**/*.apk"; exclude "**/*androidTest*" }.files
+        if (apks.isEmpty()) return
+        def newest = apks.sort { a, b -> b.lastModified() <=> a.lastModified() }.first()
+        apks.each { apk ->
+            copy {
+                from apk
+                into releasesDir
+            }
+        }
+        copy {
+            from newest
+            into releasesDir
+            rename { "NoMute-latest.apk" }
+        }
+    }
+}
+
 tasks.configureEach { task ->
     if (task.name == "testHomemusicDebugUnitTest") task.finalizedBy("recordHomeMusicTestsPassed")
+    if (task.name in ["assembleHomemusicDebug", "assembleHomemusicRelease"]) {
+        task.finalizedBy("syncHomemusicApksToReleases")
+    }
 }
 
 // Passes Room's -Aroom.schemaLocation so that the build cache key depends on the schema files and their relative paths,

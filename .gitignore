@@ -1,10 +1,17 @@
 # secrets and local config
 .env
+.env.*
+!.env.example
+*.bak
 config.yaml
 gateway/tunnel/tunnel_key
 gateway/tunnel/tunnel_key.pub
 gateway/tunnel/known_hosts
 .youtube-cookies.txt
+.local/
+graphify-out/
+releases/
+backend-java/target/
 
 # python
 __pycache__/

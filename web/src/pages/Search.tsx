@@ -58,56 +58,145 @@ export function SearchPage({ initialQuery, initialTab }: { initialQuery: string;
 
   return (
     <div>
-      <header className="pt-safe sticky top-0 z-20 bg-bg/95 px-4 pb-3 backdrop-blur">
+      <header className="pt-safe nm-subhdr px-4 pb-3">
         <h1 className="pb-3 pt-4 text-2xl font-bold">Поиск</h1>
-        <div className="relative">
-          <Icon name="search" size={20} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-dim" />
-          <input
-            ref={inputRef}
-            type="search"
-            maxLength={512}
-            enterKeyHint="search"
-            className="input h-12 rounded-full pl-11 pr-11"
-            placeholder="Исполнитель, альбом или трек"
-            aria-label="Поиск"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          />
-          {q && (
-            <IconButton
-              icon="x"
-              label="Очистить"
-              className="absolute right-0.5 top-1/2 -translate-y-1/2 text-muted"
-              onClick={() => {
-                setQ('');
-                inputRef.current?.focus();
-              }}
-            />
-          )}
-        </div>
-        <div className="mt-3">
-          <Segmented<SearchTab>
-            label="Где искать"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: 'catalog', label: 'Каталог' },
-              { value: 'files', label: 'Файлы' },
-              { value: 'reuploads', label: 'Без цензуры' },
-            ]}
-          />
-        </div>
+        <SearchBarInput inputRef={inputRef} q={q} setQ={setQ} tab={tab} setTab={setTab} />
       </header>
 
+      <SearchResultsView dq={dq} tab={tab} setQ={setQ} historyError={historyError} embedded={false} />
+    </div>
+  );
+}
+
+/** Embedded inline search experience used inside Home so users search directly without tab-teleporting. */
+export function InlineSearch({ onClose }: { onClose?: () => void }) {
+  const [q, setQ] = useState('');
+  const [tab, setTab] = useState<SearchTab>('catalog');
+  const dq = useDebounced(q.trim(), 400);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [historyError, setHistoryError] = useState<string>();
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (dq.length < 2) return;
+    let active = true;
+    api.rememberSearch(dq).then(
+      () => { if (active) setHistoryError(undefined); },
+      (e) => { if (active) setHistoryError(`Не удалось сохранить запрос в истории. ${errorMessage(e)}`); },
+    );
+    return () => { active = false; };
+  }, [dq]);
+
+  return (
+    <section className="nm-tile anim-up mt-3 w-full max-w-5xl p-3 sm:p-4" aria-label="Быстрый поиск на главной">
+      <div className="mb-3 flex items-center justify-between gap-2 px-1">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted">Поиск музыки</span>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-muted transition hover:bg-fg/10 hover:text-fg"
+          >
+            <Icon name="x" size={14} />
+            Свернуть
+          </button>
+        )}
+      </div>
+      <SearchBarInput inputRef={inputRef} q={q} setQ={setQ} tab={tab} setTab={setTab} />
+      <div className="mt-2">
+        <SearchResultsView dq={dq} tab={tab} setQ={setQ} historyError={historyError} embedded />
+      </div>
+    </section>
+  );
+}
+
+function SearchBarInput({
+  inputRef,
+  q,
+  setQ,
+  tab,
+  setTab,
+}: {
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  q: string;
+  setQ: (v: string) => void;
+  tab: SearchTab;
+  setTab: (t: SearchTab) => void;
+}) {
+  return (
+    <>
+      <div className="relative">
+        <Icon name="search" size={20} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-dim" />
+        <input
+          ref={inputRef}
+          type="search"
+          maxLength={512}
+          enterKeyHint="search"
+          className="input h-12 rounded-full pl-11 pr-11"
+          placeholder="Исполнитель, альбом или трек"
+          aria-label="Поиск"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+        {q && (
+          <IconButton
+            icon="x"
+            label="Очистить"
+            className="absolute right-0.5 top-1/2 -translate-y-1/2 text-muted"
+            onClick={() => {
+              setQ('');
+              inputRef.current?.focus();
+            }}
+          />
+        )}
+      </div>
+      <div className="mt-3">
+        <Segmented<SearchTab>
+          label="Где искать"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'catalog', label: 'Каталог' },
+            { value: 'files', label: 'Файлы' },
+            { value: 'reuploads', label: 'Без цензуры' },
+          ]}
+        />
+      </div>
+    </>
+  );
+}
+
+function SearchResultsView({
+  dq,
+  tab,
+  setQ,
+  historyError,
+  embedded,
+}: {
+  dq: string;
+  tab: SearchTab;
+  setQ: (v: string) => void;
+  historyError?: string;
+  embedded: boolean;
+}) {
+  return (
+    <>
       {historyError && <div className="px-4 pb-3"><Notice>{historyError}</Notice></div>}
 
       {!dq ? (
-        <>
-          <MixCard />
-          <WaveCard />
-          <RecentSearches onPick={setQ} />
-        </>
+        embedded ? (
+          <RecentSearches onPick={setQ} compact />
+        ) : (
+          <>
+            <MixCard />
+            <WaveCard />
+            <RecentSearches onPick={setQ} />
+          </>
+        )
       ) : tab === 'catalog' ? (
         <CatalogResults q={dq} />
       ) : tab === 'files' ? (
@@ -115,11 +204,11 @@ export function SearchPage({ initialQuery, initialTab }: { initialQuery: string;
       ) : (
         <ReuploadResults q={dq} />
       )}
-    </div>
+    </>
   );
 }
 
-function RecentSearches({ onPick }: { onPick: (q: string) => void }) {
+function RecentSearches({ onPick, compact = false }: { onPick: (q: string) => void; compact?: boolean }) {
   const res = useAsync((s) => api.searchHistory(s), []);
   const [expanded, setExpanded] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -157,7 +246,13 @@ function RecentSearches({ onPick }: { onPick: (q: string) => void }) {
   if (!res.data && res.loading) return <SkeletonRows n={3} />;
   if (res.error && !recent.length) return <ErrorState text={res.error} onRetry={() => res.reload()} />;
   if (!recent.length) {
-    return <Empty icon="search" title="Что будем слушать?" text="Ищите по каталогу Deezer и hitmoz, по своей библиотеке или по файлам в источниках." />;
+    return compact ? (
+      <p className="px-2 py-4 text-center text-xs text-muted">
+        Введите название трека, альбома или исполнителя — поиск пойдёт по каталогу и источникам.
+      </p>
+    ) : (
+      <Empty icon="search" title="Что будем слушать?" text="Ищите по каталогу Deezer и hitmoz, по своей библиотеке или по файлам в источниках." />
+    );
   }
   return (
     <div>

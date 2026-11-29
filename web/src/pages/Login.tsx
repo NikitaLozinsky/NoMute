@@ -12,10 +12,29 @@ const SUBTITLE: Record<Mode, string> = {
   email: 'Новый аккаунт по почте',
 };
 
+function readInviteCodeFromUrl(): string {
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    const fromSearch = searchParams.get('code') || searchParams.get('invite');
+    if (fromSearch) return fromSearch.trim();
+    const hash = window.location.hash;
+    const qIndex = hash.indexOf('?');
+    if (qIndex !== -1) {
+      const hashParams = new URLSearchParams(hash.slice(qIndex + 1));
+      const fromHash = hashParams.get('code') || hashParams.get('invite');
+      if (fromHash) return fromHash.trim();
+    }
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
+
 export function LoginPage({ onLogin }: { onLogin: (me: MeOut) => void }) {
-  const [mode, setMode] = useState<Mode>('login');
+  const [initialInvite] = useState(readInviteCodeFromUrl);
+  const [mode, setMode] = useState<Mode>(() => (initialInvite ? 'register' : 'login'));
   const [emailSignup, setEmailSignup] = useState(false);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(initialInvite);
   const [email, setEmail] = useState('');
   // the address the letter went to: the rest of the form shows once it is sent
   const [sentTo, setSentTo] = useState<string>();

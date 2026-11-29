@@ -26,22 +26,75 @@
 }
 
 :root {
-  --tabbar-h: 64px;
-  --topbar-h: 56px;
+  --tabbar-h: 72px;
+  --topbar-h: 44px;
   --xray-width: 440px;
   --line-glow: rgba(189, 147, 249, 0.38);
   --brand-soft: rgba(189, 147, 249, 0.14);
+  --ui-radius: 12px;
+  --ui-tile-radius: 12px;
+  --ui-tile-border: color-mix(in srgb, var(--color-line) 65%, transparent);
+  --ui-tile-bg: color-mix(in srgb, var(--color-raised) 88%, transparent);
+  --ui-tile-shadow: none;
   --aurora-x1: 18%;
   --aurora-y1: 14%;
   --aurora-x2: 82%;
   --aurora-y2: 68%;
-  --aurora-c1: rgba(189, 147, 249, 0.22);
-  --aurora-c2: rgba(255, 121, 198, 0.13);
+  --aurora-c1: rgba(189, 147, 249, 0.20);
+  --aurora-c2: rgba(255, 121, 198, 0.12);
 }
-@media (min-width: 640px) {
-  :root {
-    --tabbar-h: 0px;
-  }
+
+/* Style Preset 2: Floating Capsule (only overrides non-light palette nuances) */
+:root[data-style='capsule'] {
+  --tabbar-h: 98px;
+  --topbar-h: 58px;
+  --ui-radius: 20px;
+  --ui-tile-radius: 18px;
+  --ui-tile-border: color-mix(in srgb, var(--color-accent) 18%, var(--color-line));
+  --ui-tile-bg: color-mix(in srgb, var(--color-surface) 74%, transparent);
+  --ui-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+/* Style Preset 3: Cyber Prism */
+:root[data-style='prism']:not([data-theme='light']) {
+  --color-bg: #040407;
+  --color-surface: #0b0b12;
+  --color-raised: #11111c;
+  --color-line: #232136;
+  --color-accent: #a855f7;
+  --color-accent-strong: #9333ea;
+  --color-accent-pink: #22d3ee;
+  --line-glow: rgba(168, 85, 247, 0.48);
+  --brand-soft: rgba(34, 211, 238, 0.12);
+}
+:root[data-style='prism'] {
+  --ui-radius: 6px;
+  --ui-tile-radius: 6px;
+  --ui-tile-border: color-mix(in srgb, var(--color-accent) 28%, var(--color-line));
+  --ui-tile-bg: color-mix(in srgb, var(--color-raised) 92%, transparent);
+  --ui-tile-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+
+/* Style Preset 4: Velvet Vinyl */
+:root[data-style='velvet']:not([data-theme='light']):not([data-theme='oled']) {
+  --color-bg: #0d0814;
+  --color-surface: #160f22;
+  --color-raised: #1f1630;
+  --color-line: #34264d;
+  --color-accent: #d8b4fe;
+  --color-accent-strong: #c084fc;
+  --color-accent-pink: #f472b6;
+  --color-hover: #291d3d;
+  --line-glow: rgba(244, 114, 182, 0.36);
+  --brand-soft: rgba(244, 114, 182, 0.15);
+}
+:root[data-style='velvet'] {
+  --tabbar-h: 78px;
+  --ui-radius: 22px;
+  --ui-tile-radius: 20px;
+  --ui-tile-border: color-mix(in srgb, var(--color-accent-pink) 16%, transparent);
+  --ui-tile-bg: color-mix(in srgb, var(--color-raised) 86%, transparent);
+  --ui-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 30px rgba(8, 4, 14, 0.35);
 }
 
 :root[data-theme='oled'] {
@@ -160,11 +213,42 @@
   .input {
     @apply w-full rounded-lg border border-line bg-raised px-3 py-2.5 text-fg placeholder:text-dim outline-none transition-colors focus:border-accent;
   }
+  .input:-webkit-autofill,
+  .input:-webkit-autofill:hover,
+  .input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--color-fg);
+    -webkit-box-shadow: 0 0 0 1000px var(--color-raised) inset;
+    transition: background-color 9999s ease-in-out 0s;
+  }
   .label {
     @apply mb-1 block text-[13px] font-medium text-muted;
   }
   .card {
-    @apply relative overflow-hidden rounded-xl border border-line/70 bg-surface/90 backdrop-blur-sm;
+    @apply relative overflow-hidden bg-surface/90 backdrop-blur-sm;
+    border-radius: var(--ui-radius);
+    border: 1px solid var(--ui-tile-border);
+    box-shadow: var(--ui-tile-shadow);
+  }
+  .nm-tile {
+    border-radius: var(--ui-tile-radius);
+    border: 1px solid var(--ui-tile-border);
+    background: var(--ui-tile-bg);
+    box-shadow: var(--ui-tile-shadow);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: transform 0.18s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .nm-tile:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 48%, transparent);
+    background: color-mix(in srgb, var(--color-hover) 90%, transparent);
+  }
+  .nm-tile-featured {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-accent) 16%, transparent),
+      color-mix(in srgb, var(--color-accent-pink) 9%, transparent)
+    );
+    border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
   }
   .nm-spotlight {
     @apply relative overflow-hidden;
@@ -264,41 +348,92 @@
 :root[data-theme='light'] .nm-cursor-glow {
   background: radial-gradient(520px circle at var(--cx, -1000px) var(--cy, -1000px), rgba(124, 58, 237, 0.075), rgba(219, 39, 119, 0.025) 45%, transparent 72%);
 }
+/* Smooth radial gradients prevent dark-mode 8-bit concentric color banding */
 .nm-aurora-blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(100px);
+  filter: blur(76px);
+  will-change: left, top;
   transition: left 0.9s cubic-bezier(0.22, 1, 0.36, 1),
               top 0.9s cubic-bezier(0.22, 1, 0.36, 1),
               background 0.9s ease;
 }
 .nm-aurora-blob.blob-1 {
-  width: 520px;
-  height: 520px;
+  width: 680px;
+  height: 680px;
   left: var(--aurora-x1);
   top: var(--aurora-y1);
-  background: var(--aurora-c1);
+  background: radial-gradient(circle, var(--aurora-c1) 0%, color-mix(in srgb, var(--aurora-c1) 40%, transparent) 42%, transparent 72%);
   transform: translate(-50%, -50%);
 }
 .nm-aurora-blob.blob-2 {
-  width: 440px;
-  height: 440px;
+  width: 580px;
+  height: 580px;
   left: var(--aurora-x2);
   top: var(--aurora-y2);
-  background: var(--aurora-c2);
+  background: radial-gradient(circle, var(--aurora-c2) 0%, color-mix(in srgb, var(--aurora-c2) 38%, transparent) 44%, transparent 72%);
   transform: translate(-50%, -50%);
 }
+:root[data-style='prism'] .nm-aurora::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(168, 85, 247, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(168, 85, 247, 0.04) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 42%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 42%, #000 30%, transparent 100%);
+}
+:root[data-style='velvet'] .nm-aurora-blob.blob-1 {
+  width: 780px;
+  height: 780px;
+  background: radial-gradient(circle, rgba(216, 180, 254, 0.16) 0%, rgba(244, 114, 182, 0.08) 45%, transparent 72%);
+}
+:root[data-style='velvet'] .nm-aurora-blob.blob-2 {
+  width: 660px;
+  height: 660px;
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.14) 0%, rgba(192, 132, 252, 0.06) 45%, transparent 72%);
+}
 
-/* --- TopBar: Cursor Glow + Hover Gradient Reaction + Sliding Glider ---------------------------- */
+/* --- TopBar: Minimal airy brand header with subtle cursor glow --------------------------------- */
 .nm-topbar {
   position: sticky;
   top: 0;
   z-index: 35;
-  border-bottom: 1px solid var(--color-line);
-  background: color-mix(in srgb, var(--color-bg) 84%, transparent);
+  overflow: visible;
+}
+.nm-topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg) 92%, transparent) 0%,
+    color-mix(in srgb, var(--color-bg) 68%, transparent) 68%,
+    transparent 100%
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+}
+.nm-subhdr {
+  position: sticky;
+  top: var(--topbar-h, 0px);
+  z-index: 20;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg) 96%, transparent) 0%,
+    color-mix(in srgb, var(--color-bg) 88%, transparent) 82%,
+    transparent 100%
+  );
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
 }
 .nm-header-glow {
   position: absolute;
@@ -306,98 +441,273 @@
   pointer-events: none;
   z-index: 0;
   background: radial-gradient(
-    460px circle at var(--hx, 50%) var(--hy, 50%),
-    var(--hdr-c1, rgba(189, 147, 249, 0.24)),
-    var(--hdr-c2, rgba(255, 121, 198, 0.12)),
-    transparent 75%
+    420px circle at var(--hx, 50%) var(--hy, 50%),
+    var(--hdr-c1, rgba(189, 147, 249, 0.16)),
+    var(--hdr-c2, rgba(255, 121, 198, 0.07)),
+    transparent 74%
   );
-  opacity: 0.9;
+  mask-image: linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  opacity: 0.85;
   transition: opacity 0.3s ease, background 0.35s ease;
 }
-.nm-header-glow::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 1.5px;
-  background: radial-gradient(320px circle at var(--hx, 50%) 100%, var(--color-accent), transparent 75%);
-  pointer-events: none;
-  opacity: 0.85;
-}
-.nm-topbar.laser-flash::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--color-accent), var(--color-accent-pink), transparent);
-  pointer-events: none;
-  animation: nm-laser 0.45s ease-out;
-}
-@keyframes nm-laser {
-  0% { opacity: 0.95; transform: scaleX(0.4); }
-  100% { opacity: 0; transform: scaleX(1); }
-}
 
-.nm-nav {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-}
-.nm-nav-glider {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
+/* --- Bottom Navigation Dock: Airy backdrop + Tapered luminous beam + Sliding glider ------------ */
+.nm-dock-wrap {
+  position: fixed;
   left: 0;
-  border-radius: 8px;
-  background: linear-gradient(135deg, rgba(189, 147, 249, 0.24), rgba(255, 121, 198, 0.16));
-  border: 1px solid var(--line-glow);
-  box-shadow: 0 0 18px var(--brand-soft);
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  z-index: 35;
+  pointer-events: none;
+}
+.nm-dock-backdrop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: -32px;
+  background: linear-gradient(
+    to top,
+    var(--color-bg) 0%,
+    color-mix(in srgb, var(--color-bg) 94%, transparent) 48%,
+    color-mix(in srgb, var(--color-bg) 56%, transparent) 76%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+.nm-dock-beam {
+  position: relative;
+  width: min(100%, 1040px);
+  height: 16px;
+  margin: 0 auto -8px;
+  pointer-events: none;
+  overflow: visible;
+}
+.nm-dock-nav {
+  position: relative;
+  width: 100%;
+  pointer-events: auto;
+  background: radial-gradient(
+    460px circle at var(--bx, 50%) var(--by, 50%),
+    var(--bh1, rgba(189, 147, 249, 0.16)),
+    var(--bh2, rgba(255, 121, 198, 0.06)),
+    transparent 72%
+  );
+  transition: background 0.35s ease;
+}
+.nm-dock-glider {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(189, 147, 249, 0.2), rgba(255, 121, 198, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 20px var(--brand-soft);
   pointer-events: none;
   z-index: 0;
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), width 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), width 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
 }
-.nm-nav a {
+:root[data-theme='light'] .nm-dock-glider {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.14), rgba(219, 39, 119, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 16px var(--brand-soft);
+}
+.nm-dock-item {
   position: relative;
   z-index: 1;
-  color: var(--color-muted);
-  text-decoration: none;
-  font-size: 13.5px;
-  font-weight: 500;
-  padding: 5px 12px;
-  border-radius: 8px;
-  transition: color 0.18s ease;
-  white-space: nowrap;
 }
-.nm-nav a::after {
+.nm-dock-item::after {
   content: '';
   position: absolute;
-  bottom: 2px;
-  left: 10px;
-  right: 10px;
+  bottom: 6px;
+  left: 26%;
+  right: 26%;
   height: 2px;
-  border-radius: 2px;
+  border-radius: 99px;
   background: linear-gradient(90deg, var(--color-accent), var(--color-accent-pink));
   box-shadow: 0 0 10px var(--line-glow);
   opacity: 0;
-  transform: scaleX(0.35);
+  transform: scaleX(0.3);
   transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
-.nm-nav a:hover {
-  color: var(--color-fg);
-}
-.nm-nav a:hover:not([aria-current='page'])::after {
-  opacity: 1;
+.nm-dock-item:hover:not([aria-current='page'])::after {
+  opacity: 0.85;
   transform: scaleX(1);
 }
-.nm-nav a[aria-current='page'] {
-  color: var(--color-fg);
-  font-weight: 600;
+
+/* --- Preset dock & topbar morphology overrides ------------------------------------------------- */
+/* 2. Floating Capsule */
+:root[data-style='capsule'] .nm-topbar {
+  mask-image: none;
+  -webkit-mask-image: none;
+  overflow: visible;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg) 94%, transparent) 0%,
+    color-mix(in srgb, var(--color-bg) 62%, transparent) 74%,
+    transparent 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 10px 16px 4px;
+}
+:root[data-style='capsule'] .nm-topbar::before,
+:root[data-style='capsule'] .nm-header-glow {
+  display: none;
+}
+:root[data-style='capsule'] .nm-topbar-inner {
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 76%, transparent);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 28px rgba(0, 0, 0, 0.32);
+}
+:root[data-style='capsule'] .nm-dock-wrap {
+  padding: 0 16px 14px;
+}
+:root[data-style='capsule'] .nm-dock-backdrop {
+  top: -18px;
+  background: linear-gradient(to top, color-mix(in srgb, var(--color-bg) 94%, transparent) 0%, color-mix(in srgb, var(--color-bg) 60%, transparent) 55%, transparent 100%);
+}
+:root[data-style='capsule'] .nm-dock-beam {
+  width: min(calc(100% - 64px), 390px);
+  height: 10px;
+  margin: 0 auto -5px;
+  z-index: 2;
+}
+:root[data-style='capsule'] .nm-dock-nav {
+  max-width: 456px;
+  margin: 0 auto;
+  border-radius: 28px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 24%, transparent);
+  background: radial-gradient(
+      360px circle at var(--bx, 50%) var(--by, 50%),
+      var(--bh1, rgba(189, 147, 249, 0.16)),
+      var(--bh2, rgba(255, 121, 198, 0.06)),
+      transparent 72%
+    ),
+    color-mix(in srgb, var(--color-surface) 78%, transparent);
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 42px rgba(0, 0, 0, 0.55), 0 0 28px var(--brand-soft);
+}
+:root[data-style='capsule'] .nm-dock-glider {
+  border-radius: 22px;
+  top: 6px;
+  bottom: 6px;
+}
+
+/* 3. Cyber Prism */
+:root[data-style='prism'] .nm-topbar {
+  mask-image: none;
+  -webkit-mask-image: none;
+  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-accent) 24%, transparent);
+}
+:root[data-style='prism'] .nm-brand-glyph {
+  border-radius: 4px;
+}
+:root[data-style='prism'] .input {
+  border-radius: 6px !important;
+}
+:root[data-style='prism'] .nm-dock-beam {
+  display: none;
+}
+:root[data-style='prism'] .nm-dock-nav {
+  border-top: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
+  background: radial-gradient(
+      420px circle at var(--bx, 50%) var(--by, 50%),
+      rgba(168, 85, 247, 0.18),
+      rgba(34, 211, 238, 0.08),
+      transparent 72%
+    ),
+    color-mix(in srgb, var(--color-bg) 90%, transparent);
+  backdrop-filter: blur(18px);
+}
+:root[data-style='prism'] .nm-dock-nav::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(76%, 640px);
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--color-accent) 32%, var(--color-accent-pink) 50%, var(--color-accent) 68%, transparent);
+  box-shadow: 0 0 12px var(--line-glow);
+  pointer-events: none;
+}
+:root[data-style='prism'] .nm-dock-glider {
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.24), rgba(34, 211, 238, 0.06));
+  box-shadow: inset 0 2px 0 var(--color-accent), 0 0 18px rgba(168, 85, 247, 0.2);
+}
+:root[data-style='prism'] .nm-dock-item {
+  border-radius: 6px;
+}
+
+/* 4. Velvet Vinyl */
+:root[data-style='velvet'] .nm-topbar {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg) 94%, transparent) 0%,
+    color-mix(in srgb, var(--color-bg) 60%, transparent) 72%,
+    transparent 100%
+  );
+}
+:root[data-style='velvet'] .nm-dock-beam {
+  width: min(calc(100% - 96px), 520px);
+  height: 12px;
+  margin: 0 auto -7px;
+  z-index: 2;
+}
+:root[data-style='velvet'] .nm-dock-nav {
+  max-width: 672px;
+  margin: 0 auto;
+  border-radius: 26px 26px 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--color-accent-pink) 24%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--color-accent) 12%, transparent);
+  background: radial-gradient(
+      420px circle at var(--bx, 50%) var(--by, 50%),
+      rgba(244, 114, 182, 0.16),
+      rgba(216, 180, 254, 0.08),
+      transparent 72%
+    ),
+    color-mix(in srgb, var(--color-surface) 88%, transparent);
+  backdrop-filter: blur(22px);
+  box-shadow: 0 -10px 36px rgba(13, 8, 20, 0.55);
+}
+:root[data-style='velvet'] .nm-dock-glider {
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(216, 180, 254, 0.22), rgba(244, 114, 182, 0.18));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 24px rgba(244, 114, 182, 0.16);
+}
+
+/* --- Desktop Sidebar (Spotify + Yandex Music inspired) ------------------------------------------ */
+.nm-desktop-sidebar {
+  background: radial-gradient(
+      340px circle at var(--sx, 50%) var(--sy, 20%),
+      var(--sh1, rgba(189, 147, 249, 0.14)),
+      transparent 74%
+    ),
+    color-mix(in srgb, var(--color-surface) 84%, var(--color-bg));
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+}
+:root[data-style='prism'] .nm-desktop-sidebar {
+  background: color-mix(in srgb, var(--color-bg) 94%, transparent);
+  border-right-color: color-mix(in srgb, var(--color-accent) 26%, transparent);
+}
+:root[data-style='velvet'] .nm-desktop-sidebar {
+  background: radial-gradient(
+      340px circle at var(--sx, 50%) var(--sy, 20%),
+      rgba(244, 114, 182, 0.14),
+      transparent 74%
+    ),
+    color-mix(in srgb, var(--color-surface) 88%, var(--color-bg));
 }
 
 .nm-brand-glyph {

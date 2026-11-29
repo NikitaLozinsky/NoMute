@@ -750,7 +750,7 @@ export interface ChatConfirmOut {
 // --- imports from music services ------------------------------------------------------------
 
 export type ImportMethod = 'device' | 'token' | 'profile' | 'file';
-export type ImportMode = 'economy' | 'full';
+export type ImportMode = 'economy' | 'full' | 'metadata';
 export type ImportStatus = 'auth' | 'fetching' | 'preview' | 'running' | 'done' | 'failed' | 'cancelled';
 export type ImportCollectionKind = 'likes' | 'playlist' | 'albums' | 'artists' | 'dislikes';
 
@@ -842,6 +842,19 @@ export interface ImportItemOut {
 export interface ImportItemsOut {
   items: ImportItemOut[];
   total: number;
+}
+
+export interface ImportBatchIn {
+  item_ids?: number[];
+  exclude_ids?: number[];
+  collection_id?: number;
+  match?: string;
+  status?: string;
+}
+
+export interface ImportBatchOut {
+  acted: number;
+  skipped: number;
 }
 
 export interface ImportEvent {
@@ -1115,4 +1128,89 @@ export interface WaveOut {
   /** sources still answer: an empty `tracks` — ask again in a few seconds */
   pending: boolean;
   recorded?: PlayEventsOut | null;
+}
+
+// --- Stage 2: Java Core Server discovery & showcase -----------------------------------------
+
+export interface EndpointItem {
+  kind: 'public' | 'lan' | 'local' | string;
+  label: string;
+  web_url: string;
+  music_url: string;
+  apk_url: string;
+  hint: string;
+}
+
+export interface AndroidConnectInfo {
+  music_server_url: string;
+  hub_server_url: string;
+  apk_url: string;
+  steps: string[];
+}
+
+export interface ServerConnectInfo {
+  node_name: string;
+  engine: string;
+  java_version: string;
+  recommended_web_url: string;
+  recommended_music_url: string;
+  apk_url: string;
+  lan_ips: string[];
+  endpoints: EndpointItem[];
+  android: AndroidConnectInfo;
+  python_sidecar_up: boolean;
+  navidrome_up: boolean;
+}
+
+export interface ShowcaseItem {
+  id: number;
+  title: string;
+  subtitle: string;
+  badge: string;
+  icon: string;
+  target_path: string;
+  pinned: boolean;
+  created_at: string;
+}
+
+export interface ShowcaseResponse {
+  node_name: string;
+  welcome_title: string;
+  welcome_subtitle: string;
+  items: ShowcaseItem[];
+  quick_queries: string[];
+}
+
+export interface CreateShowcaseIn {
+  title: string;
+  subtitle: string;
+  badge?: string;
+  icon?: string;
+  target_path: string;
+}
+
+export interface OsMusicFolder {
+  name: string;
+  track_count: number;
+  size_mb: number;
+  synced_count: number;
+}
+
+export interface OsMusicInfo {
+  os_family: 'linux' | 'windows' | 'macos' | 'other' | string;
+  os_name: string;
+  detected_path: string;
+  exists: boolean;
+  total_tracks: number;
+  total_mb: number;
+  synced_tracks: number;
+  target_path: string;
+  folders: OsMusicFolder[];
+}
+
+export interface OsMusicImportResult {
+  imported_count: number;
+  skipped_existing: number;
+  scan_triggered: boolean;
+  target_path: string;
 }

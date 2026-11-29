@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { DownloadItemOut } from '../api/types';
 import { Icon } from '../components/Icon';
@@ -13,13 +13,54 @@ import { attempt, toast } from '../lib/ui';
 type Filter = 'all' | 'active' | 'problems';
 
 export function DownloadsPage() {
-  const res = useAsync((s) => api.downloads(undefined, 200, s), []);
   const connected = useHubConnected();
+  const [clearing, setClearing] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [finishedCount, setFinishedCount] = useState(0);
+
+  const clear = async () => {
+    setClearing(true);
+    const r = await attempt(() => api.clearDownloads());
+    setClearing(false);
+    if (r) {
+      toast(r.removed ? `Убрано из списка: ${r.removed}` : 'Нечего очищать', 'success');
+      setRefreshTick((t) => t + 1);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Загрузки"
+        sub={
+          <span className="inline-flex items-center gap-1.5">
+            <span className={cx('h-2 w-2 rounded-full', connected ? 'bg-accent' : 'bg-dim')} />
+            {connected ? 'онлайн' : 'переподключаюсь…'}
+          </span>
+        }
+        right={
+          <Button small variant="ghost" busy={clearing} disabled={!finishedCount} onClick={clear}>
+            Очистить готовые
+          </Button>
+        }
+      />
+      <DownloadsContent refreshTick={refreshTick} onFinishedCountChange={setFinishedCount} />
+    </div>
+  );
+}
+
+export function DownloadsContent({
+  refreshTick = 0,
+  onFinishedCountChange,
+}: {
+  refreshTick?: number;
+  onFinishedCountChange?: (n: number) => void;
+}) {
+  const res = useAsync((s) => api.downloads(undefined, 200, s), [refreshTick]);
   const [filter, setFilter] = useState<Filter>('all');
   const [clearing, setClearing] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  // Live updates: upsert the item; unknown items (new batches) are prepended.
   useHubEvent('download', (d) => {
     res.setData((prev) => {
       if (!prev) return prev;
@@ -32,8 +73,6 @@ export function DownloadsPage() {
   });
   useHubEvent('reconnect', () => res.reload(true));
 
-  // downloads queued only for ♥ or by an import are the Hub's own business: not shown (an import has its card); a ♥
-  // download that failed comes with `star` false and is shown
   const imports = useAsync((s) => api.imports(s), []);
   useHubEvent('import', () => imports.reload(true));
   const running = (imports.data ?? []).filter((x) => x.status === 'running');
@@ -47,6 +86,10 @@ export function DownloadsPage() {
     }),
     [items],
   );
+  useEffect(() => {
+    onFinishedCountChange?.(counts.finished);
+  }, [counts.finished, onFinishedCountChange]);
+
   const shown = items.filter((x) =>
     filter === 'active' ? DOWNLOAD_ACTIVE.includes(x.status) : filter === 'problems' ? x.status === 'failed' || x.status === 'needs_review' : true,
   );
@@ -70,20 +113,6 @@ export function DownloadsPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Загрузки"
-        sub={
-          <span className="inline-flex items-center gap-1.5">
-            <span className={cx('h-2 w-2 rounded-full', res.error ? 'bg-danger' : connected ? 'bg-accent' : 'bg-dim')} />
-            {res.error ? 'нет связи' : connected ? 'онлайн' : 'переподключаюсь…'}
-          </span>
-        }
-        right={
-          <Button small variant="ghost" busy={clearing} disabled={!counts.finished} onClick={clear}>
-            Очистить готовые
-          </Button>
-        }
-      />
       {running.map((imp) => (
         <Link key={imp.id} to={`/import/${imp.id}`} className="card mx-4 mb-3 flex items-center gap-3 p-3 hover:bg-hover">
           <Icon name="transfer" size={22} className="shrink-0 text-accent" />
@@ -96,7 +125,7 @@ export function DownloadsPage() {
           <Icon name="chevron" size={18} className="text-dim" />
         </Link>
       ))}
-      <div className="px-4 pb-2">
+      <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-1">
         <Segmented<Filter>
           label="Фильтр"
           value={filter}
@@ -107,6 +136,11 @@ export function DownloadsPage() {
             { value: 'problems', label: `Проблемы ${counts.problems || ''}`.trim() },
           ]}
         />
+        {!onFinishedCountChange && counts.finished > 0 && (
+          <Button small variant="ghost" busy={clearing} onClick={clear}>
+            Очистить
+          </Button>
+        )}
       </div>
 
       {res.loading ? (

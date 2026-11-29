@@ -1,0 +1,26 @@
+server:
+  address: ${SERVER_ADDRESS:0.0.0.0}
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: native
+
+spring:
+  application:
+    name: nomute-java-server
+  servlet:
+    multipart:
+      max-file-size: 250MB
+      max-request-size: 250MB
+  mvc:
+    async:
+      request-timeout: -1
+
+nomute:
+  python-hub-url: ${NOMUTE_PYTHON_HUB_URL:http://127.0.0.1:18080}
+  navidrome-url: ${NOMUTE_NAVIDROME_URL:http://127.0.0.1:4533}
+  navidrome-port: ${ND_PORT:4533}
+  public-hub-url: ${PUBLIC_HUB_URL:}
+  public-music-url: ${PUBLIC_MUSIC_URL:}
+  static-dir: ${NOMUTE_STATIC_DIR:../hub/app/static}
+  data-dir: ${NOMUTE_JAVA_DATA_DIR:../.local/java-server}
+  music-root: ${MUSIC_ROOT:../.local/music}
+  node-name: ${NOMUTE_NODE_NAME:NoMute PC Server}

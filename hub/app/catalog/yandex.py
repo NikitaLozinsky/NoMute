@@ -21,7 +21,7 @@ from app.providers.base import TrackQuery
 log = logging.getLogger(__name__)
 
 YANDEX_API_HOST = "api.music.yandex.net"
-YANDEX_TIMEOUT_S = 20
+YANDEX_TIMEOUT_S = 45
 SEARCH_LIMIT = 5
 TTL_S = 7 * 86400
 
@@ -56,15 +56,43 @@ def latin_to_cyrillic(s: str) -> str:
     return _FROM_LAT_RE.sub(repl, s_low)
 
 
+def _pooled_request(proxy_url: str | None, timeout: int) -> Any:
+    """`yandex_music.utils.request.Request` uses `requests.request()` per call (closing TLS each time); reuse a
+    `requests.Session` so multi-chunk fetches (1500+ tracks) share one keep-alive connection."""
+    from http import HTTPStatus
+    import requests
+    from yandex_music.exceptions import NetworkError, TimedOutError
+    from yandex_music.utils.request import Request, set_current_endpoint
+
+    class _PooledRequest(Request):
+        def __init__(self) -> None:
+            super().__init__(proxy_url=proxy_url, timeout=timeout)
+            self._session = requests.Session()
+
+        def _request_wrapper(self, *args: Any, **kwargs: Any) -> bytes:
+            set_current_endpoint(*args[:2])
+            kwargs = self._prepare_kwargs(kwargs)
+            try:
+                resp = self._session.request(*args, **kwargs)
+            except requests.Timeout as e:
+                raise TimedOutError from e
+            except requests.RequestException as e:
+                raise NetworkError(e) from e
+            if not HTTPStatus.OK <= resp.status_code < HTTPStatus.MULTIPLE_CHOICES:
+                self._handle_error_response(resp.status_code, resp.content)
+            return resp.content
+
+    return _PooledRequest()
+
+
 def yandex_client(token: str | None = None) -> Any:
     """Anonymous client, or one signed in with the user's token (imports: `app.imports.sources.yandex`)."""
     from yandex_music import Client
-    from yandex_music.utils.request import Request
 
     Client._Client__notice_displayed = True  # silence the banner the library prints to stdout
     s = get_settings()
     proxy = s.outbound_proxy if s.outbound_proxy and YANDEX_API_HOST in s.proxy_hosts else None
-    return Client(token, request=Request(proxy_url=proxy, timeout=YANDEX_TIMEOUT_S), language="ru")
+    return Client(token, request=_pooled_request(proxy, YANDEX_TIMEOUT_S), language="ru")
 
 
 def cis_release(upc: str | None, isrc: str | None) -> bool:

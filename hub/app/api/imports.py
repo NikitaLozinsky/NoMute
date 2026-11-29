@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from sqlalchemy import func, select
+from fastapi.responses import Response
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.schemas import ImportIn, ImportItemsOut, ImportOut, ImportPickOut, ImportStartIn
+from app.api.schemas import (
+    ImportBatchIn,
+    ImportBatchOut,
+    ImportIn,
+    ImportItemsOut,
+    ImportOut,
+    ImportPickOut,
+    ImportStartIn,
+)
 from app.auth import current_user
 from app.db import get_session
 from app.imports import apply, core
@@ -77,21 +86,29 @@ async def get(import_id: int, user: User = Depends(current_user),
 
 @router.get("/{import_id}/items", response_model=ImportItemsOut)
 async def items(import_id: int, collection_id: int | None = None, status: str | None = None,
-                match: str | None = None, offset: int = 0, limit: int = Query(200, le=1000),
+                match: str | None = None, q: str | None = None, offset: int = 0, limit: int = Query(200, le=1000),
                 user: User = Depends(current_user), s: AsyncSession = Depends(get_session, scope="function")):
     """Rows in the service's order; `status`/`match` — comma-separated filters (the report: `match=not_found`)."""
     imp = await _own(s, user, import_id)
-    q = (select(ImportItem, ImportCollection.kind)
-         .join(ImportCollection, ImportCollection.id == ImportItem.collection_id)
-         .where(ImportItem.import_id == imp.id))
+    stmt = (select(ImportItem, ImportCollection.kind)
+            .join(ImportCollection, ImportCollection.id == ImportItem.collection_id)
+            .where(ImportItem.import_id == imp.id))
     if collection_id is not None:
-        q = q.where(ImportItem.collection_id == collection_id)
+        stmt = stmt.where(ImportItem.collection_id == collection_id)
     if status:
-        q = q.where(ImportItem.status.in_([x.strip() for x in status.split(",") if x.strip()]))
+        stmt = stmt.where(ImportItem.status.in_([x.strip() for x in status.split(",") if x.strip()]))
     if match:
-        q = q.where(ImportItem.match.in_([x.strip() for x in match.split(",") if x.strip()]))
-    total = (await s.execute(select(func.count()).select_from(q.subquery()))).scalar_one()
-    rows = (await s.execute(q.order_by(ImportCollection.position, ImportItem.position)
+        stmt = stmt.where(ImportItem.match.in_([x.strip() for x in match.split(",") if x.strip()]))
+    if q and q.strip():
+        needle = f"%{q.strip()}%"
+        stmt = stmt.where(or_(
+            func.json_extract(ImportItem.raw_json, "$.title").ilike(needle),
+            func.json_extract(ImportItem.raw_json, "$.artist").ilike(needle),
+            func.json_extract(ImportItem.raw_json, "$.album").ilike(needle),
+            func.json_extract(ImportItem.raw_json, "$.name").ilike(needle),
+        ))
+    total = (await s.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    rows = (await s.execute(stmt.order_by(ImportCollection.position, ImportItem.position)
                             .offset(offset).limit(limit))).all()
     track_ids = {it.track_id for it, _ in rows if it.track_id}
     songs = dict((await s.execute(select(Track.id, Track.nd_song_id).where(Track.id.in_(track_ids)))).all()) \
@@ -133,6 +150,87 @@ async def download_all(import_id: int, user: User = Depends(current_user),
     await s.commit()
     notify()
     return out
+
+
+@router.post("/{import_id}/download_selected", response_model=ImportBatchOut)
+async def download_selected(import_id: int, body: ImportBatchIn, user: User = Depends(current_user),
+                            s: AsyncSession = Depends(get_session, scope="function")):
+    """Queue only chosen items (`item_ids`) or a filtered pool excluding `exclude_ids`."""
+    imp = await _own(s, user, import_id)
+    queued, skipped = await core.download_selected(
+        s, imp, item_ids=body.item_ids, exclude_ids=body.exclude_ids,
+        collection_id=body.collection_id, match=body.match, status=body.status,
+    )
+    await s.commit()
+    notify()
+    core.publish(imp)
+    return ImportBatchOut(acted=queued, skipped=skipped)
+
+
+@router.post("/{import_id}/skip_selected", response_model=ImportBatchOut)
+async def skip_selected(import_id: int, body: ImportBatchIn, user: User = Depends(current_user),
+                        s: AsyncSession = Depends(get_session, scope="function")):
+    """Exclude chosen items from the import without downloading them."""
+    imp = await _own(s, user, import_id)
+    skipped = await core.skip_selected(
+        s, imp, item_ids=body.item_ids, exclude_ids=body.exclude_ids,
+        collection_id=body.collection_id, match=body.match, status=body.status,
+    )
+    await s.commit()
+    core.publish(imp)
+    return ImportBatchOut(acted=skipped, skipped=skipped)
+
+
+@router.get("/{import_id}/export")
+async def export_metadata(import_id: int, user: User = Depends(current_user),
+                          s: AsyncSession = Depends(get_session, scope="function")):
+    """Download pure JSON metadata (playlists, likes, albums, artists, track names) with zero audio files."""
+    import json
+
+    imp = await _own(s, user, import_id)
+    colls = (await s.execute(
+        select(ImportCollection).where(ImportCollection.import_id == imp.id).order_by(ImportCollection.position)
+    )).scalars().all()
+    items_rows = (await s.execute(
+        select(ImportItem).where(ImportItem.import_id == imp.id).order_by(ImportItem.position)
+    )).scalars().all()
+    by_coll: dict[int, list[dict]] = {}
+    for it in items_rows:
+        raw = it.raw_json or {}
+        by_coll.setdefault(it.collection_id, []).append({
+            "position": it.position,
+            "artist": raw.get("artist") or raw.get("name") or "",
+            "artists": raw.get("artists") or [],
+            "title": raw.get("title") or raw.get("name") or "",
+            "album": raw.get("album"),
+            "duration_s": raw.get("duration_s"),
+            "match": it.match,
+            "status": it.status,
+            "ref": it.ref,
+        })
+    payload = {
+        "import_id": imp.id,
+        "source": imp.source,
+        "account": imp.account,
+        "mode": imp.mode,
+        "collections": [
+            {
+                "id": c.id,
+                "kind": c.kind,
+                "title": c.title,
+                "selected": c.selected,
+                "count": len(by_coll.get(c.id, [])),
+                "items": by_coll.get(c.id, []),
+            }
+            for c in colls
+        ],
+    }
+    body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+    return Response(
+        content=body,
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="nomute-catalog-{imp.id}.json"'},
+    )
 
 
 @router.post("/{import_id}/sync", response_model=ImportOut)

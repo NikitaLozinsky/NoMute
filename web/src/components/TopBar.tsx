@@ -1,19 +1,26 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../api/client';
 import { STANDALONE } from '../lib/embedded';
+import { useAsync } from '../lib/hooks';
 import { useActiveDownloads } from '../lib/notify';
-import { Link } from '../lib/router';
-import { applyAuroraForTab, TAB_GRADIENTS, THEME_META, toggleTheme, useTheme } from '../lib/theme';
+import { Link, goBack, navigate } from '../lib/router';
+import {
+  cycleStylePreset,
+  setStylePreset,
+  STYLE_META,
+  STYLE_PRESETS,
+  TAB_GRADIENTS,
+  THEME_META,
+  toggleTheme,
+  useStylePreset,
+  useTheme,
+} from '../lib/theme';
+import { toast } from '../lib/ui';
 import { toggleXRay, useXRayState } from '../lib/xray';
+import { Icon } from './Icon';
+import { ServerConnectCard } from './ServerConnectCard';
+import { cx, Sheet } from './ui';
 import type { Tab } from './TabBar';
-
-const HEADER_NAV: Array<{ id: Tab; to: string; label: string }> = [
-  { id: 'home', to: '/home', label: 'Главная' },
-  { id: 'search', to: '/search', label: 'Поиск' },
-  { id: 'library', to: '/library', label: 'Библиотека' },
-  { id: 'downloads', to: '/downloads', label: 'Загрузки' },
-  { id: 'assistant', to: '/assistant', label: 'Ассистент' },
-  { id: 'more', to: '/more', label: 'Ещё' },
-];
 
 export function AuroraBackdrop() {
   useEffect(() => {
@@ -56,110 +63,60 @@ export function AuroraBackdrop() {
   );
 }
 
-function ThemeIcon({ mode }: { mode: 'dark' | 'oled' | 'light' }) {
-  if (mode === 'oled') {
-    return (
-      <svg className="h-4 w-4 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" />
-        <path d="M12 2a10 10 0 0 1 0 20z" fill="currentColor" />
-      </svg>
-    );
-  }
-  if (mode === 'light') {
-    return (
-      <svg className="h-4 w-4 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="5" />
-        <line x1="12" y1="1" x2="12" y2="3" />
-        <line x1="12" y1="21" x2="12" y2="23" />
-        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-        <line x1="1" y1="12" x2="3" y2="12" />
-        <line x1="21" y1="12" x2="23" y2="12" />
-        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-      </svg>
-    );
-  }
-  return (
-    <svg className="h-4 w-4 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-    </svg>
-  );
-}
-
 export function TopBar({
   wide,
   activeTab,
   routePath,
-  last,
 }: {
   wide?: boolean;
   activeTab: Tab | null;
   routePath: string;
-  last: Partial<Record<Tab, string>>;
 }) {
+  const headerRef = useRef<HTMLElement>(null);
+  const bellRef = useRef<HTMLDivElement>(null);
+  const [serverOpen, setServerOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [quickQ, setQuickQ] = useState('');
+
+  const stylePreset = useStylePreset();
   const theme = useTheme();
   const activeDownloads = useActiveDownloads();
-  const { traces, open, pulseSeq } = useXRayState();
-  const [flashing, setFlashing] = useState(false);
-  const headerRef = useRef<HTMLElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const [glider, setGlider] = useState<{ left: number; width: number; ready: boolean }>({
-    left: 0,
-    width: 0,
-    ready: false,
-  });
+  const { traces } = useXRayState();
+  const statusProbe = useAsync((s) => api.serverConnect(s), []);
+  const conn = statusProbe.data;
+  const serverHealthy = !conn || (conn.navidrome_up && conn.python_sidecar_up);
 
-  const resolvedTab: Tab = routePath.startsWith('/assistant') ? 'assistant' : activeTab ?? 'home';
+  const resolvedKey = routePath.startsWith('/assistant') ? 'assistant' : activeTab ?? 'home';
 
-  const applyHeaderPalette = useCallback((key: string) => {
+  useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
-    const p = TAB_GRADIENTS[key] ?? TAB_GRADIENTS.home;
+    const p = TAB_GRADIENTS[resolvedKey] ?? TAB_GRADIENTS.home;
     header.style.setProperty('--hdr-c1', p.hdr1);
     header.style.setProperty('--hdr-c2', p.hdr2);
-  }, []);
+  }, [resolvedKey]);
 
   useEffect(() => {
-    applyHeaderPalette(resolvedTab);
-  }, [resolvedTab, applyHeaderPalette]);
-
-  const measureGlider = useCallback(() => {
-    const nav = navRef.current;
-    if (!nav) return;
-    const activeEl = nav.querySelector<HTMLElement>('a[aria-current="page"]');
-    if (!activeEl) {
-      setGlider((g) => (g.ready ? { ...g, ready: false } : g));
-      return;
-    }
-    const navRect = nav.getBoundingClientRect();
-    const rect = activeEl.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    setGlider({ left: rect.left - navRect.left, width: rect.width, ready: true });
-  }, []);
-
-  useLayoutEffect(() => {
-    measureGlider();
-  }, [resolvedTab, wide, measureGlider]);
+    setBellOpen(false);
+  }, [routePath]);
 
   useEffect(() => {
-    const nav = navRef.current;
-    if (!nav) return;
-    const ro = new ResizeObserver(measureGlider);
-    ro.observe(nav);
-    window.addEventListener('resize', measureGlider);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', measureGlider);
+    if (!bellOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
+        setBellOpen(false);
+      }
     };
-  }, [measureGlider]);
-
-  useEffect(() => {
-    if (!pulseSeq) return;
-    setFlashing(true);
-    const t = window.setTimeout(() => setFlashing(false), 420);
-    return () => window.clearTimeout(t);
-  }, [pulseSeq]);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBellOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [bellOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -171,6 +128,10 @@ export function TopBar({
         } else if (k === 'l') {
           e.preventDefault();
           toggleXRay();
+        } else if (k === 's') {
+          e.preventDefault();
+          const next = cycleStylePreset();
+          toast(`Стиль: ${STYLE_META[next].name}`);
         }
       }
     };
@@ -179,8 +140,6 @@ export function TopBar({
   }, []);
 
   if (!STANDALONE) return null;
-
-  const meta = THEME_META[theme];
 
   const onHeaderMove = (e: React.PointerEvent<HTMLElement>) => {
     const header = headerRef.current;
@@ -193,95 +152,228 @@ export function TopBar({
   };
 
   return (
-    <header ref={headerRef} onPointerMove={onHeaderMove} className={`nm-topbar pt-safe ${flashing ? 'laser-flash' : ''}`}>
-      <div className="nm-header-glow" aria-hidden="true" />
-      <div className={`relative z-10 mx-auto px-4 ${wide ? 'max-w-6xl' : 'max-w-2xl'}`}>
-        <div className="flex h-12 items-center justify-between gap-2">
-          <Link to="/home" className="flex min-w-0 items-center gap-2.5">
+    <>
+      <header ref={headerRef} onPointerMove={onHeaderMove} className="nm-topbar pt-safe md:pl-60 lg:pl-64">
+        <div className="nm-header-glow" aria-hidden="true" />
+        <div
+          className={cx(
+            'nm-topbar-inner relative z-20 mx-auto flex h-11 items-center justify-between gap-3 px-4 md:h-12',
+            wide ? 'max-w-7xl' : 'max-w-2xl md:max-w-6xl xl:max-w-7xl',
+          )}
+        >
+          {/* Mobile left: Brand logo (desktop shows logo in DesktopSidebar) */}
+          <Link to="/home" className="group inline-flex shrink-0 items-center gap-2.5 md:hidden">
             <span
-              className={`nm-brand-glyph inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-extrabold ${flashing ? 'pulse-active' : ''}`}
+              className="nm-brand-glyph inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-extrabold transition-transform group-hover:scale-105"
               aria-hidden="true"
             >
               N
             </span>
-            <span className="truncate text-[15px] font-bold tracking-tight text-fg">NoMute</span>
-            <span className="hidden rounded-full border border-accent/35 bg-accent/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent sm:inline-block">
-              audio::hub
+            <span className="text-[15px] font-bold tracking-tight text-fg/95 transition-colors group-hover:text-fg">
+              NoMute
             </span>
           </Link>
 
-          <div className="flex items-center gap-2">
+          {/* Desktop left+center: Back button + Spotify-style Quick Search input */}
+          <div className="hidden min-w-0 flex-1 items-center gap-2.5 md:flex">
             <button
               type="button"
-              onClick={toggleXRay}
-              aria-expanded={open}
-              title="Открыть инспектор логики и трафика (Alt+L)"
-              className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
-                open
-                  ? 'border-accent bg-accent/18 text-fg shadow-[0_0_14px_var(--brand-soft)]'
-                  : 'border-line bg-surface/90 text-fg hover:border-accent/60 hover:shadow-[0_0_12px_var(--brand-soft)]'
-              }`}
+              onClick={() => goBack('/home')}
+              aria-label="Назад"
+              title="Назад"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line/60 bg-bg/50 text-muted transition hover:border-accent/50 hover:text-fg"
             >
-              <span className="h-2 w-2 rounded-full bg-[#ff79c6] shadow-[0_0_8px_#ff79c6]" />
-              <svg className="h-3.5 w-3.5 text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-              </svg>
-              <span>Логика</span>
-              <span className="rounded-full bg-accent/15 px-1.5 py-0.2 font-mono text-[11px] text-accent">
-                {traces.length}
-              </span>
+              <Icon name="back" size={16} />
+            </button>
+            <form
+              className="relative min-w-0 flex-1 max-w-md"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const term = quickQ.trim();
+                navigate(term ? `/search?q=${encodeURIComponent(term)}` : '/search');
+              }}
+            >
+              <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dim" />
+              <input
+                type="search"
+                value={quickQ}
+                onChange={(e) => setQuickQ(e.target.value)}
+                placeholder="Что хотите послушать?"
+                aria-label="Быстрый поиск"
+                className="h-8 w-full rounded-full border border-line/70 bg-bg/55 pl-9 pr-3 text-[13px] text-fg placeholder:text-dim focus:border-accent/65 focus:outline-none"
+              />
+            </form>
+          </div>
+
+          <div className="flex items-center gap-1">
+            {/* Hidden Server / Host / Network menu */}
+            <button
+              type="button"
+              onClick={() => {
+                setBellOpen(false);
+                setServerOpen(true);
+              }}
+              aria-label="Сервер и сетевые адреса"
+              title="Сервер, хосты и ссылки для друзей"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition hover:bg-fg/10 hover:text-fg"
+            >
+              <Icon name="server" size={17} />
+              <span
+                className={cx(
+                  'absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full ring-2 ring-surface',
+                  serverHealthy ? 'bg-[#50fa7b]' : 'bg-warn',
+                )}
+              />
             </button>
 
-            <button
-              type="button"
-              onClick={() => toggleTheme()}
-              title={meta.nextHint}
-              aria-label={meta.nextHint}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-surface/90 px-2.5 text-xs font-semibold text-fg transition hover:border-accent/60 hover:shadow-[0_0_12px_var(--brand-soft)]"
-            >
-              <ThemeIcon mode={theme} />
-              <span className="hidden sm:inline">{meta.label}</span>
-            </button>
+            {/* Notifications & quick actions bell */}
+            <div ref={bellRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setBellOpen((v) => !v)}
+                aria-label="Уведомления и быстрые функции"
+                aria-expanded={bellOpen}
+                title="Уведомления и быстрые функции"
+                className={cx(
+                  'relative inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-fg/10 hover:text-fg',
+                  bellOpen ? 'bg-accent/20 text-accent' : 'text-muted',
+                )}
+              >
+                <Icon name="bell" size={17} />
+                {activeDownloads > 0 && (
+                  <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-2 ring-surface" />
+                )}
+              </button>
+
+              {bellOpen && (
+                <div
+                  className="anim-up absolute right-0 top-11 z-50 w-72 overflow-hidden rounded-2xl border border-line/80 bg-surface/95 p-3 shadow-2xl backdrop-blur-2xl sm:w-80"
+                  role="dialog"
+                  aria-label="Уведомления и быстрые функции"
+                >
+                  <div className="mb-2 flex items-center justify-between px-1">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted">Центр NoMute</span>
+                    <span className="rounded-full bg-accent/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                      Java 21
+                    </span>
+                  </div>
+
+                  {/* Notifications slot */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBellOpen(false);
+                      navigate('/library?tab=downloads');
+                    }}
+                    className="mb-2.5 flex w-full items-center gap-2.5 rounded-xl border border-line/60 bg-bg/60 p-2.5 text-left transition hover:border-accent/50 hover:bg-hover/70"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
+                      <Icon name={activeDownloads > 0 ? 'download' : 'bell'} size={16} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold text-fg">
+                        {activeDownloads > 0 ? `Идёт загрузка: ${activeDownloads}` : 'Уведомлений пока нет'}
+                      </span>
+                      <span className="block truncate text-[11px] text-muted">
+                        {activeDownloads > 0 ? 'Открыть очередь в Библиотеке →' : 'Все загрузки и события в норме'}
+                      </span>
+                    </span>
+                  </button>
+
+                  {/* Quick tools moved off Home */}
+                  <div className="mb-2.5 grid grid-cols-2 gap-1.5">
+                    <QuickChip
+                      icon="sparkle"
+                      label="ИИ-подбор"
+                      onClick={() => {
+                        setBellOpen(false);
+                        navigate('/assistant');
+                      }}
+                    />
+                    <QuickChip
+                      icon="transfer"
+                      label="Импорт"
+                      onClick={() => {
+                        setBellOpen(false);
+                        navigate('/import');
+                      }}
+                    />
+                    <QuickChip
+                      icon="upload"
+                      label="Загрузить"
+                      onClick={() => {
+                        setBellOpen(false);
+                        navigate('/upload');
+                      }}
+                    />
+                    <QuickChip
+                      icon="sparkle"
+                      label={`Логика${traces.length ? ` (${traces.length})` : ''}`}
+                      onClick={() => {
+                        setBellOpen(false);
+                        toggleXRay();
+                      }}
+                    />
+                  </div>
+
+                  {/* Quick style & theme row */}
+                  <div className="border-t border-line/60 pt-2.5">
+                    <div className="mb-1.5 flex items-center justify-between px-0.5 text-[11px] text-muted">
+                      <span>Стиль: {STYLE_META[stylePreset].shortName}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleTheme()}
+                        className="font-semibold text-accent hover:underline"
+                      >
+                        Тема: {THEME_META[theme].label}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {STYLE_PRESETS.map((preset) => {
+                        const on = preset.id === stylePreset;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => setStylePreset(preset.id)}
+                            className={cx(
+                              'rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition',
+                              on
+                                ? 'bg-accent text-on-accent'
+                                : 'bg-raised/80 text-muted hover:bg-hover hover:text-fg',
+                            )}
+                          >
+                            {preset.shortName}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
+      </header>
 
-        <nav ref={navRef} className="nm-nav -ml-1 hidden overflow-x-auto pb-1.5 sm:inline-flex" aria-label="Навигация в шапке">
-          <span
-            className="nm-nav-glider"
-            aria-hidden="true"
-            style={{
-              width: `${glider.width}px`,
-              transform: `translateX(${glider.left}px)`,
-              opacity: glider.ready ? 1 : 0,
-            }}
-          />
-          {HEADER_NAV.map((item) => {
-            const on = resolvedTab === item.id;
-            return (
-              <Link
-                key={item.id}
-                to={on ? item.to : (last[item.id] ?? item.to)}
-                aria-current={on ? 'page' : undefined}
-                onPointerEnter={() => {
-                  applyHeaderPalette(item.id);
-                  applyAuroraForTab(item.id);
-                }}
-                onPointerLeave={() => {
-                  applyHeaderPalette(resolvedTab);
-                  applyAuroraForTab(resolvedTab);
-                }}
-              >
-                <span>{item.label}</span>
-                {item.id === 'downloads' && activeDownloads > 0 && (
-                  <span className="ml-1.5 inline-block rounded-full bg-accent px-1.5 text-[10px] font-bold leading-4 text-on-accent">
-                    {activeDownloads > 99 ? '99+' : activeDownloads}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
-    </header>
+      <Sheet open={serverOpen} onClose={() => setServerOpen(false)} title="Сервер и сетевое окружение">
+        <div className="-mx-4 -mt-1 pb-2">
+          <ServerConnectCard />
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+function QuickChip({ icon, label, onClick }: { icon: 'sparkle' | 'transfer' | 'upload'; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-2 rounded-xl border border-line/60 bg-raised/70 px-2.5 py-2 text-left text-xs font-medium text-fg transition hover:border-accent/50 hover:bg-hover"
+    >
+      <Icon name={icon} size={14} className="shrink-0 text-accent" />
+      <span className="truncate">{label}</span>
+    </button>
   );
 }

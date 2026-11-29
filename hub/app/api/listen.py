@@ -77,3 +77,26 @@ async def stream(ref: str, request: Request, q: str | None = None, full: bool = 
         return Response(status_code=m.status, headers=headers)
     return StreamingResponse(m.body, status_code=m.status, headers=headers, media_type=m.media_type,
                              background=BackgroundTask(m.close) if m.close else None)
+
+
+@router.get("/file")
+async def download_to_device(ref: str, filename: str | None = None, q: str | None = None,
+                             user: User = Depends(current_user)):
+    """Download an audio track directly onto the user's device without queueing it into server library."""
+    try:
+        m = await listen.open_media(ref, None, ahead=False, quality=q, full_only=False)
+    except listen.ListenError as e:
+        raise HTTPException(e.status, str(e)) from e
+    ext = ".flac" if "flac" in m.media_type else ".opus" if "opus" in m.media_type else ".m4a" if "mp4" in m.media_type else ".mp3"
+    base = (filename or f"{m.choice.artist} - {m.choice.title}".strip(" -") or "track").replace("/", "_").replace('"', "")
+    if not any(base.lower().endswith(e) for e in (".mp3", ".flac", ".m4a", ".ogg", ".opus", ".wav")):
+        base += ext
+    ascii_name = base.encode("ascii", "ignore").decode("ascii").strip() or f"nomute-track{ext}"
+    disp = f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(base)}'
+    if m.path is not None:
+        return FileResponse(m.path, media_type=m.media_type, headers={"Content-Disposition": disp, "Cache-Control": "no-store"})
+    headers = {**m.headers, "Content-Disposition": disp, "Cache-Control": "no-store"}
+    if m.body is None:
+        return Response(status_code=m.status, headers=headers)
+    return StreamingResponse(m.body, status_code=m.status, headers=headers, media_type=m.media_type,
+                             background=BackgroundTask(m.close) if m.close else None)

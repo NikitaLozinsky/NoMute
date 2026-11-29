@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api } from '../api/client';
+import { api, importExportUrl } from '../api/client';
 import type { ImportCollectionOut, ImportItemOut, ImportMode, ImportOut } from '../api/types';
 import { Icon, type IconName } from '../components/Icon';
 import { ListenButton } from '../components/catalog';
+import { TargetPicker } from '../components/TargetPicker';
 import { Button, Checkbox, Cover, Empty, ErrorState, IconButton, Loading, Notice, PageHeader, ProgressBar, Radio, SectionTitle, SkeletonRows, Spinner, cx } from '../components/ui';
 import { EMBEDDED } from '../lib/embedded';
+import { downloadTrackToDevice } from '../lib/deviceDownload';
+import { useDownloadTarget } from '../lib/downloadTarget';
 import { useHubEvent } from '../lib/events';
 import { fmtDuration, fmtSize, fmtWhen, plural, tracksWord } from '../lib/format';
-import { useAsync, useInterval } from '../lib/hooks';
+import { useAsync, useDebounced, useInterval } from '../lib/hooks';
 import { listen, type ListenTrack } from '../lib/listen';
 import { TrackMenuButton } from '../components/TrackMenu';
 import { canPlay, canPlayAll, playList, playMixed } from '../lib/player';
@@ -106,46 +109,66 @@ export function ImportsPage() {
         </ul>
       ) : null}
 
-      <SectionTitle>Из Яндекс Музыки</SectionTitle>
-      <div className="card mx-4 space-y-3 p-4">
-        <p className="text-sm text-muted">«Мне нравится», плейлисты (и закрытые), любимые альбомы и исполнители. Подписка Плюс не нужна.</p>
-        <Button variant="primary" block icon="lock" busy={busy === 'device'} disabled={!!busy} onClick={() => start('device')}>
-          Войти через Яндекс
-        </Button>
-        <p className="text-xs text-dim">Хаб покажет код — введите его на ya.ru/device. Хаб читает только списки треков, пароль он не видит. Вход можно удалить в любой момент.</p>
-      </div>
+      <div className="grid grid-cols-1 gap-4 px-4 pb-6 md:grid-cols-2">
+        <div className="space-y-3">
+          <SectionTitle>Из Яндекс Музыки</SectionTitle>
+          <div className="card space-y-3 p-4">
+            <p className="text-sm text-muted">«Мне нравится», плейлисты (и закрытые), любимые альбомы и исполнители. Подписка Плюс не нужна.</p>
+            <Button variant="primary" block icon="lock" busy={busy === 'device'} disabled={!!busy} onClick={() => start('device')}>
+              Войти через Яндекс
+            </Button>
+            <p className="text-xs text-dim">Самый надёжный способ: хаб покажет 8-значный код для ya.ru/device — подтвердите его в браузере, где вы уже вошли в Яндекс.</p>
+          </div>
 
-      <div className="card mx-4 mt-3 space-y-2 p-4">
-        <div className="font-semibold">Без входа — по ссылке на профиль</div>
-        <p className="text-xs text-muted">Если медиатека открыта всем. Закрытые плейлисты и «Не нравится» так не перенести.</p>
-        <input className="input" value={profile} onChange={(e) => setProfile(e.target.value)} placeholder="music.yandex.ru/users/логин/playlists/3" inputMode="url" autoCapitalize="off" autoCorrect="off" />
-        <Button block busy={busy === 'profile'} disabled={!!busy || !profile.trim()} onClick={() => start('profile')}>
-          Прочитать профиль
-        </Button>
-      </div>
+          <div className="card space-y-2.5 p-4">
+            <div className="font-semibold">Без входа — по ссылке на профиль или логину</div>
+            <p className="text-xs text-muted">Если медиатека открыта в настройках приватности Яндекс Музыки:</p>
+            <ol className="list-inside list-decimal space-y-1 rounded-xl border border-line/60 bg-bg/50 p-3 text-xs text-muted">
+              <li>Откройте Яндекс Музыку → ваш открытый плейлист (или профиль) → нажмите <strong className="text-fg">«Поделиться» → «Скопировать ссылку»</strong>.</li>
+              <li>Вставьте ссылку вида <code className="rounded bg-raised px-1 font-mono text-fg">music.yandex.ru/users/логин/playlists/3</code> или просто ваш <strong className="text-fg">логин / почту Яндекса</strong> (например <code className="rounded bg-raised px-1 font-mono text-fg">name@yandex.ru</code>).</li>
+              <li>Если видите ошибку «Медиатека закрыта»: включите «Публичный доступ к моей фонотеке» в Настройках Яндекс Музыки либо нажмите «Войти через Яндекс» выше.</li>
+            </ol>
+            <input
+              name="yandex_profile"
+              className="input"
+              value={profile}
+              onChange={(e) => setProfile(e.target.value)}
+              placeholder="music.yandex.ru/users/логин/playlists/3 или логин@yandex.ru"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+            />
+            <Button block busy={busy === 'profile'} disabled={!!busy || !profile.trim()} onClick={() => start('profile')}>
+              Прочитать профиль
+            </Button>
+          </div>
 
-      <details className="card mx-4 mt-3 p-4">
-        <summary className="cursor-pointer text-sm text-muted">Вставить токен Яндекс Музыки вручную</summary>
-        <div className="mt-3 space-y-2">
-          <input className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Токен" autoComplete="off" />
-          <Button block busy={busy === 'token'} disabled={!!busy || !token.trim()} onClick={() => start('token')}>
-            Продолжить с токеном
-          </Button>
+          <details className="card p-4">
+            <summary className="cursor-pointer text-sm text-muted">Вставить токен Яндекс Музыки вручную</summary>
+            <div className="mt-3 space-y-2">
+              <input className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Токен" autoComplete="off" />
+              <Button block busy={busy === 'token'} disabled={!!busy || !token.trim()} onClick={() => start('token')}>
+                Продолжить с токеном
+              </Button>
+            </div>
+          </details>
         </div>
-      </details>
-      <section className="pb-4">
-        <SectionTitle>Из Spotify</SectionTitle>
-        <div className="card mx-4 space-y-3 p-4">
-          <p className="text-sm text-muted">Скачайте данные аккаунта Spotify и выберите файлы Playlist*.json или YourLibrary.json из архива.</p>
-          <input ref={spotifyFile} type="file" accept=".json,application/json" multiple hidden onChange={(event) => {
-            const files = Array.from(event.currentTarget.files ?? []);
-            event.currentTarget.value = '';
-            void uploadSpotify(files);
-          }} />
-          <Button variant="primary" block icon="upload" busy={busy === 'spotify'} disabled={!!busy}
-            onClick={() => spotifyFile.current?.click()}>Загрузить экспорт Spotify</Button>
-        </div>
-      </section>
+
+        <section className="space-y-3">
+          <SectionTitle>Из Spotify</SectionTitle>
+          <div className="card space-y-3 p-4">
+            <p className="text-sm text-muted">Скачайте архив данных аккаунта Spotify и выберите файлы Playlist*.json или YourLibrary.json.</p>
+            <input ref={spotifyFile} type="file" accept=".json,application/json" multiple hidden onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = '';
+              void uploadSpotify(files);
+            }} />
+            <Button variant="primary" block icon="upload" busy={busy === 'spotify'} disabled={!!busy}
+              onClick={() => spotifyFile.current?.click()}>Загрузить экспорт Spotify</Button>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
@@ -290,6 +313,9 @@ function Preview({ imp, onStarted }: { imp: ImportOut; onStarted: (r: ImportOut)
         <ModeCard on={mode === 'economy'} onClick={() => setMode('economy')} title="Экономно" badge="рекомендуем">
           Плейлисты и ♥ появятся сразу. Всё слушается сразу, а на диск трек скачивается, когда вы его послушали.
         </ModeCard>
+        <ModeCard on={mode === 'metadata'} onClick={() => setMode('metadata')} title="Только метаданные (без треков)" badge="0 МБ">
+          Сохраняет только массив названий треков, исполнителей, альбомов и плейлистов — без скачивания аудио. Удобно для тестов, экспорта JSON и точечной загрузки по 2–3 трека.
+        </ModeCard>
         <ModeCard on={mode === 'full'} onClick={() => setMode('full')} title="Скачать всё">
           Около {tracksWord(est.tracks)}, ~{fmtSize(est.bytes)}
           {st.free_bytes != null ? ` (свободно ${fmtSize(st.free_bytes)})` : ''}. Качается в фоне несколько часов, обычные загрузки идут первыми.
@@ -308,10 +334,18 @@ function Preview({ imp, onStarted }: { imp: ImportOut; onStarted: (r: ImportOut)
           </label>
         )}
       </div>
-      <div className="px-4 pt-4">
-        <Button variant="primary" block busy={busy} disabled={!picked.size || (mode === 'full' && lowSpace)} onClick={go}>
-          Перенести
+      <div className="flex flex-wrap gap-2 px-4 pt-4">
+        <Button variant="primary" className="flex-1" busy={busy} disabled={!picked.size || (mode === 'full' && lowSpace)} onClick={go}>
+          {mode === 'metadata' ? 'Сохранить только список' : 'Перенести'}
         </Button>
+        <a
+          href={importExportUrl(imp.id)}
+          download={`nomute-catalog-${imp.id}.json`}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-medium text-fg transition hover:border-accent"
+        >
+          <Icon name="install" size={16} className="text-accent" />
+          Массив (JSON)
+        </a>
       </div>
     </div>
   );
@@ -364,7 +398,9 @@ function Progress({ imp, onChange }: { imp: ImportOut; onChange: (r: ImportOut) 
         <div className="flex items-center gap-2 font-semibold">
           {imp.status === 'running' ? <Spinner size={16} className="text-accent" /> : <Icon name={imp.status === 'done' ? 'check' : 'alert'} size={18} className={imp.status === 'done' ? 'text-accent' : 'text-warn'} />}
           {imp.status === 'running' ? 'Переносим' : imp.status === 'done' ? 'Перенесено' : 'Остановлено'}
-          <span className="ml-auto text-xs font-normal text-muted">{imp.mode === 'economy' ? 'экономно' : 'скачать всё'}</span>
+          <span className="ml-auto text-xs font-normal text-muted">
+            {imp.mode === 'metadata' ? 'только метаданные' : imp.mode === 'economy' ? 'экономно' : 'скачать всё'}
+          </span>
         </div>
         {st.pending > 0 && (
           <>
@@ -378,7 +414,17 @@ function Progress({ imp, onChange }: { imp: ImportOut; onChange: (r: ImportOut) 
           <Stat label="уже было" value={st.owned} />
           <Stat label="скачано" value={st.done} />
           {st.downloading > 0 && <Stat label="качается" value={st.downloading} />}
-          {st.waiting > 0 && <Stat label="ждут прослушивания" value={st.waiting} />}
+          {st.waiting > 0 && <Stat label={imp.mode === 'metadata' ? 'в каталоге без файла' : 'ждут прослушивания'} value={st.waiting} />}
+        </div>
+        {(imp.mode === 'economy' || imp.mode === 'metadata') && st.waiting > 0 && (
+          <p className="text-xs leading-relaxed text-muted">
+            {imp.mode === 'metadata'
+              ? 'Хранятся только метаданные (без скачивания треков). Откройте любой плейлист ниже, чтобы отметить нужные 2–3 трека или скачать JSON-массив.'
+              : 'В экономном режиме треки сохраняются на ваш сервер только когда вы их слушаете или ставите ♥. Откройте коллекцию ниже, чтобы скачать только выбранные треки, или нажмите «Скачать всё сейчас».'}
+          </p>
+        )}
+        <div className="border-t border-line/50 pt-2">
+          <TargetPicker />
         </div>
         {imp.error && <Notice kind="error">{imp.error}</Notice>}
       </div>
@@ -408,7 +454,15 @@ function Progress({ imp, onChange }: { imp: ImportOut; onChange: (r: ImportOut) 
       </ul>
 
       <div className="space-y-2 px-4 pt-4">
-        {imp.mode === 'economy' && st.waiting > 0 && (
+        <a
+          href={importExportUrl(imp.id)}
+          download={`nomute-catalog-${imp.id}.json`}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-medium text-fg transition hover:border-accent"
+        >
+          <Icon name="install" size={18} className="text-accent" />
+          Скачать массив метаданных (JSON без треков)
+        </a>
+        {(imp.mode === 'economy' || imp.mode === 'metadata') && st.waiting > 0 && (
           <Button block icon="download" busy={busy === 'all'} onClick={() => run('all', () => api.importDownloadAll(imp.id), 'Остальное скачается в фоне')}>
             Скачать всё сейчас ({st.waiting})
           </Button>
@@ -482,7 +536,16 @@ function rowState(it: ImportItemOut): string {
 export function ImportItemsPage({ id, collectionId, match, status }: { id: number; collectionId?: number; match?: string; status?: string }) {
   const imp = useAsync((s) => api.importGet(id, s), [id]);
   const [limit, setLimit] = useState(PAGE);
-  const res = useAsync((s) => api.importItems(id, { collection_id: collectionId, match, status, limit }, s), [id, collectionId, match, status, limit]);
+  const [q, setQ] = useState('');
+  const dq = useDebounced(q.trim(), 300);
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+  const { target, remote } = useDownloadTarget();
+
+  const res = useAsync(
+    (s) => api.importItems(id, { collection_id: collectionId, match, status, q: dq || undefined, limit }, s),
+    [id, collectionId, match, status, dq, limit],
+  );
   useHubEvent('import', (d) => d.id === id && res.reload(true));
   const coll = imp.data?.collections.find((c) => c.id === collectionId);
   const title = coll?.title ?? (match === 'not_found' ? 'Не найдено' : match === 'probable' ? 'Вероятно' : status === 'failed' ? 'Не скачалось' : 'Точно');
@@ -490,6 +553,88 @@ export function ImportItemsPage({ id, collectionId, match, status }: { id: numbe
   const tracks = items.filter((x) => x.kind === 'track' && x.status !== 'skipped');
   const playable = tracks.filter((x) => x.nd_song_id || x.ref);
   const [busyId, setBusyId] = useState<number | null>(null);
+
+  const toggleSelect = (itemId: number, on: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+  };
+
+  const selectShown = () => {
+    const selectable = items.filter((it) => it.status !== 'done' && it.status !== 'skipped' && it.ref).map((it) => it.id);
+    setSelected((prev) => (prev.size === selectable.length && selectable.length > 0 ? new Set() : new Set(selectable)));
+  };
+
+  const downloadChosen = async () => {
+    const pickedRows = items.filter((it) => selected.has(it.id));
+    if (!pickedRows.length) return;
+    setBatchBusy(true);
+
+    if (target.kind === 'device') {
+      const withRef = pickedRows.filter((it) => it.ref);
+      withRef.slice(0, 12).forEach((it, idx) => {
+        window.setTimeout(() => downloadTrackToDevice(it.ref as string, `${it.artist} - ${it.title}`), idx * 350);
+      });
+      setBatchBusy(false);
+      toast(`Скачиваем на устройство: ${tracksWord(Math.min(withRef.length, 12))}`, 'success');
+      return;
+    }
+
+    if (target.kind === 'remote' && remote) {
+      const refs = pickedRows.map((it) => it.ref).filter((r): r is string => !!r);
+      const out = await attempt(() =>
+        api.remoteDownload({ target_url: remote.url, username: remote.username, password: remote.password, body: { track_refs: refs } }),
+      );
+      setBatchBusy(false);
+      if (out) {
+        toast(`Отправлено на «${remote.label}»: ${tracksWord(out.queued || refs.length)}`, 'success');
+        setSelected(new Set());
+      }
+      return;
+    }
+
+    const r = await attempt(() => api.importDownloadSelected(id, { item_ids: [...selected] }));
+    setBatchBusy(false);
+    if (r) {
+      toast(`Поставлено в очередь: ${tracksWord(r.acted)}`, 'success');
+      setSelected(new Set());
+      res.reload(true);
+    }
+  };
+
+  const downloadExceptSelected = async () => {
+    if (!selected.size) return;
+    setBatchBusy(true);
+    const r = await attempt(() =>
+      api.importDownloadSelected(id, {
+        exclude_ids: [...selected],
+        collection_id: collectionId,
+        match,
+        status,
+      }),
+    );
+    setBatchBusy(false);
+    if (r) {
+      toast(`В очереди: ${tracksWord(r.acted)} (исключено ${r.skipped})`, 'success');
+      setSelected(new Set());
+      res.reload(true);
+    }
+  };
+
+  const skipChosen = async () => {
+    if (!selected.size) return;
+    setBatchBusy(true);
+    const r = await attempt(() => api.importSkipSelected(id, { item_ids: [...selected] }));
+    setBatchBusy(false);
+    if (r) {
+      toast(`Исключено из переноса: ${tracksWord(r.skipped)}`, 'success');
+      setSelected(new Set());
+      res.reload(true);
+    }
+  };
 
   const play = (from: ImportItemOut) => {
     if (canPlayAll()) {
@@ -521,6 +666,45 @@ export function ImportItemsPage({ id, collectionId, match, status }: { id: numbe
           canPlayAll() && playable.length ? <IconButton icon="play" label="Слушать все" onClick={() => play(playable[0])} className="!text-accent" /> : undefined
         }
       />
+
+      {/* Search & Selective Download / Exclude Toolbar */}
+      <div className="mx-4 mb-3 space-y-2.5 rounded-2xl border border-line/70 bg-surface/80 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-48 flex-1">
+            <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dim" />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Найти трек или исполнителя в списке…"
+              aria-label="Поиск в коллекции"
+              className="input h-9 pl-9 text-sm"
+            />
+          </div>
+          <Button small icon="check" onClick={selectShown}>
+            {selected.size > 0 ? `Снять (${selected.size})` : 'Выбрать показанные'}
+          </Button>
+        </div>
+
+        <TargetPicker compact />
+
+        {selected.size > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-line/50 pt-2">
+            <Button small variant="primary" icon="download" busy={batchBusy} onClick={() => void downloadChosen()}>
+              Скачать выбранные ({selected.size})
+            </Button>
+            {target.kind === 'local' && (
+              <Button small icon="transfer" busy={batchBusy} onClick={() => void downloadExceptSelected()}>
+                Скачать весь список, кроме ({selected.size})
+              </Button>
+            )}
+            <Button small variant="danger" icon="x" busy={batchBusy} onClick={() => void skipChosen()}>
+              Исключить ({selected.size})
+            </Button>
+          </div>
+        )}
+      </div>
+
       {match === 'not_found' && <p className="px-4 pb-2 text-sm text-muted">Таких треков нет в каталоге. Нажмите «Выбрать файл» — Хаб поищет по источникам, а вы выберете подходящий.</p>}
       {match === 'probable' && <p className="px-4 pb-2 text-sm text-muted">Похоже, но не наверняка (другая длительность или версия). Если трек не тот — выберите файл сами.</p>}
       {res.loading ? (
@@ -532,7 +716,17 @@ export function ImportItemsPage({ id, collectionId, match, status }: { id: numbe
       ) : (
         <ul className="divide-y divide-line/60">
           {items.map((it, i) => (
-            <ItemRow key={it.id} n={i + 1} it={it} review={collectionId == null} busy={busyId === it.id} onPlay={it.kind === 'track' && (it.nd_song_id || it.ref) ? () => play(it) : undefined} onPick={() => pick(it)} />
+            <ItemRow
+              key={it.id}
+              n={i + 1}
+              it={it}
+              review={collectionId == null}
+              busy={busyId === it.id}
+              checked={selected.has(it.id)}
+              onToggle={(on) => toggleSelect(it.id, on)}
+              onPlay={it.kind === 'track' && (it.nd_song_id || it.ref) ? () => play(it) : undefined}
+              onPick={() => pick(it)}
+            />
           ))}
         </ul>
       )}
@@ -550,7 +744,25 @@ export function ImportItemsPage({ id, collectionId, match, status }: { id: numbe
 const listenItem = (x: ImportItemOut): ListenTrack => ({ ref: x.ref as string, title: x.title, artist: x.artist, cover_url: x.cover_url, duration_s: x.duration_s });
 
 /** `review`: a part of the report — a probable match offers to pick the file (in a collection it plays). */
-function ItemRow({ n, it, review, busy, onPlay, onPick }: { n: number; it: ImportItemOut; review: boolean; busy: boolean; onPlay?: () => void; onPick: () => void }) {
+function ItemRow({
+  n,
+  it,
+  review,
+  busy,
+  checked,
+  onToggle,
+  onPlay,
+  onPick,
+}: {
+  n: number;
+  it: ImportItemOut;
+  review: boolean;
+  busy: boolean;
+  checked: boolean;
+  onToggle: (on: boolean) => void;
+  onPlay?: () => void;
+  onPick: () => void;
+}) {
   const [label, tone] = MATCH_LABEL[it.match ?? ''] ?? ['', ''];
   const state = rowState(it);
   const needsPick = it.kind === 'track' && (it.status === 'not_found' || it.status === 'failed' || (review && it.match === 'probable' && it.status !== 'queued'));
@@ -570,7 +782,8 @@ function ItemRow({ n, it, review, busy, onPlay, onPick }: { n: number; it: Impor
     </>
   );
   return (
-    <li className="flex items-center gap-2 py-2 pl-2 pr-1">
+    <li className={cx('flex items-center gap-1.5 py-2 pl-2 pr-1', checked && 'bg-accent/8')}>
+      <Checkbox checked={checked} onChange={onToggle} label={`Выбрать ${it.title}`} />
       {href ? (
         <Link to={href} className="flex min-w-0 flex-1 items-center gap-3">
           {inner}

@@ -398,7 +398,8 @@ async def handle_resolve(job: Job) -> None:
         imp = await s.get(Import, import_id)
         if imp is None or imp.status != "running":
             return
-        await enqueue_once(s, "import_playlists", import_id, delay_s=0 if not down else PLAYLISTS_DELAY_S)
+        if imp.mode != "metadata":
+            await enqueue_once(s, "import_playlists", import_id, delay_s=0 if not down else PLAYLISTS_DELAY_S)
         if down:
             await enqueue(s, "import_resolve", {"import_id": import_id}, delay_s=60, priority=PRIORITY_IMPORT)
         elif await _next_batch(s, imp):
@@ -414,7 +415,7 @@ async def handle_playlists(job: Job) -> None:
     import_id = int(job.payload_json["import_id"])
     async with session_scope() as s:
         imp = await s.get(Import, import_id)
-        if imp is None or imp.status in ("failed", "preview"):  # a stopped import keeps what it has done in order
+        if imp is None or imp.status in ("failed", "preview") or imp.mode == "metadata":  # a stopped/metadata import skips playlist writes
             return
         await apply.refresh_items(s, imp)
         await apply.sync_playlists(s, imp)
@@ -437,9 +438,10 @@ async def handle_finish(job: Job) -> None:
         imp = await s.get(Import, import_id)
         if imp is None or imp.status != "running":
             return
-        await apply.sync_playlists(s, imp)
-        await apply.sync_likes(s, imp)
-        await apply.star_albums_artists(s, imp)
+        if imp.mode != "metadata":
+            await apply.sync_playlists(s, imp)
+            await apply.sync_likes(s, imp)
+            await apply.star_albums_artists(s, imp)
         imp.status = "done"
         imp.finished_at = utcnow()
         if not imp.keep_token:
@@ -478,12 +480,100 @@ async def listened(user_id: int, ref: str) -> None:
             select(ImportItem, ImportCollection, Import)
             .join(ImportCollection, ImportCollection.id == ImportItem.collection_id)
             .join(Import, Import.id == ImportItem.import_id)
-            .where(Import.user_id == user_id, ImportItem.ref == ref, ImportItem.status == "waiting")
+            .where(Import.user_id == user_id, Import.mode == "economy", ImportItem.ref == ref, ImportItem.status == "waiting")
         )).all()
         for it, coll, imp in rows:
             await apply.queue_track(s, imp, it, coll.kind, priority=0)
     if rows:
         notify()
+
+
+async def _batch_rows(
+    s: AsyncSession,
+    imp: Import,
+    *,
+    item_ids: list[int] | None,
+    exclude_ids: list[int] | None,
+    collection_id: int | None,
+    match: str | None,
+    status: str | None,
+) -> list[tuple[ImportItem, ImportCollection]]:
+    q = (
+        select(ImportItem, ImportCollection)
+        .join(ImportCollection, ImportCollection.id == ImportItem.collection_id)
+        .where(ImportItem.import_id == imp.id)
+    )
+    if item_ids is not None:
+        if not item_ids:
+            return []
+        q = q.where(ImportItem.id.in_(item_ids))
+    else:
+        if collection_id is not None:
+            q = q.where(ImportItem.collection_id == collection_id)
+        if status:
+            q = q.where(ImportItem.status.in_([x.strip() for x in status.split(",") if x.strip()]))
+        if match:
+            q = q.where(ImportItem.match.in_([x.strip() for x in match.split(",") if x.strip()]))
+        if exclude_ids:
+            q = q.where(ImportItem.id.not_in(exclude_ids))
+    return (await s.execute(q.order_by(ImportCollection.position, ImportItem.position))).all()
+
+
+async def download_selected(
+    s: AsyncSession,
+    imp: Import,
+    *,
+    item_ids: list[int] | None = None,
+    exclude_ids: list[int] | None = None,
+    collection_id: int | None = None,
+    match: str | None = None,
+    status: str | None = None,
+) -> tuple[int, int]:
+    """Queue specific rows (or whole filtered pool minus `exclude_ids`) onto the server."""
+    rows = await _batch_rows(
+        s, imp, item_ids=item_ids, exclude_ids=exclude_ids, collection_id=collection_id, match=match, status=status
+    )
+    queued = 0
+    for it, coll in rows:
+        if it.status in ("done", "queued", "skipped"):
+            continue
+        if coll.kind == "albums":
+            queued += await apply.queue_album(s, imp, it)
+        elif coll.kind in ("likes", "playlist") and it.ref:
+            if await apply.queue_track(s, imp, it, coll.kind, priority=0):
+                queued += 1
+    if exclude_ids:
+        ex_rows = (
+            await s.execute(select(ImportItem).where(ImportItem.import_id == imp.id, ImportItem.id.in_(exclude_ids)))
+        ).scalars().all()
+        for it in ex_rows:
+            if it.status == "waiting":
+                it.status = "skipped"
+    if imp.status == "done" and queued:
+        imp.status, imp.finished_at = "running", None
+        await enqueue_once(s, "import_finish", imp.id)
+    return queued, len(exclude_ids or [])
+
+
+async def skip_selected(
+    s: AsyncSession,
+    imp: Import,
+    *,
+    item_ids: list[int] | None = None,
+    exclude_ids: list[int] | None = None,
+    collection_id: int | None = None,
+    match: str | None = None,
+    status: str | None = None,
+) -> int:
+    rows = await _batch_rows(
+        s, imp, item_ids=item_ids, exclude_ids=exclude_ids, collection_id=collection_id, match=match, status=status
+    )
+    skipped = 0
+    for it, _ in rows:
+        if it.status not in ("done", "skipped"):
+            it.status = "skipped"
+            skipped += 1
+    return skipped
 
 
 async def downloads_done(s: AsyncSession, items: list[DownloadItem]) -> None:

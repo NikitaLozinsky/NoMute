@@ -587,3 +587,38 @@ async def test_dislikes_of_the_service_become_the_users_dislikes(env):
     assert (rows["Группа крови"]["ref"], rows["Группа крови"]["source"]) == ("dz:100", "yandex_import")
     assert (rows["Город золотой"]["nd_song_id"], rows["Город золотой"]["source"]) == ("ndA", "yandex_import")
     assert await jobs("download_item") == [] and state["stars"] == []  # still never downloaded nor ♥
+
+
+async def test_metadata_mode_selective_download_exclude_and_export(env):
+    from app.imports.sources.base import SnapCollection, SnapItem, Snapshot
+
+    c, state = env["client"], env["state"]
+    state["snapshot"] = Snapshot(account="nikita", collections=[
+        SnapCollection("playlist", "u:1", "TestMix", [
+            SnapItem("t1", KROVI), SnapItem("t2", {**KROVI, "title": "Второй трек", "artist": "Кино"}),
+            SnapItem("t3", GOROD),
+        ]),
+    ])
+    imp = await prepared(c)
+    r = await c.post(f"/api/imports/{imp['id']}/start",
+                     json={"collection_ids": [x["id"] for x in imp["collections"]], "mode": "metadata"})
+    assert r.status_code == 200, r.text
+    await run_imports()
+    assert await jobs("download_item") == []
+    assert state["playlists"] == {}
+
+    exp = await c.get(f"/api/imports/{imp['id']}/export")
+    assert exp.status_code == 200
+    assert "attachment" in exp.headers.get("content-disposition", "")
+    assert exp.json()["collections"][0]["count"] == 3
+
+    listed = (await c.get(f"/api/imports/{imp['id']}/items", params={"q": "Второй"})).json()
+    assert listed["total"] == 1 and listed["items"][0]["title"] == "Второй трек"
+
+    all_items = (await c.get(f"/api/imports/{imp['id']}/items")).json()["items"]
+    first_id, second_id, _ = [x["id"] for x in all_items]
+    pick_one = await c.post(f"/api/imports/{imp['id']}/download_selected", json={"item_ids": [first_id]})
+    assert pick_one.status_code == 200 and pick_one.json()["acted"] == 1
+    skip_one = await c.post(f"/api/imports/{imp['id']}/skip_selected", json={"item_ids": [second_id]})
+    assert skip_one.status_code == 200 and skip_one.json()["skipped"] == 1
+    assert len(await jobs("download_item")) == 1

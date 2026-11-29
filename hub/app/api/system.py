@@ -17,7 +17,7 @@ from app.api.schemas import HealthOut, SoulseekStatusOut
 from app.auth import admin_user
 from app.config import get_settings
 from app.db import get_session
-from app.library.navidrome import admin_client
+from app.library.navidrome import resolved_admin_client
 from app.models import User
 from app.providers.base import ProviderError
 from app.providers.soulseek import SoulseekProvider
@@ -28,13 +28,24 @@ router = APIRouter(tags=["system"])
 
 
 async def _navidrome_ok() -> bool:
-    nd = admin_client()
+    nd = await resolved_admin_client()
     try:
         return await asyncio.wait_for(nd.ping(), timeout=5)
     except Exception:
         return False
     finally:
         await nd.aclose()
+
+
+@router.post("/api/library/rescan")
+async def trigger_library_rescan(_admin: User = Depends(admin_user), s: AsyncSession = Depends(get_session, scope="function")):
+    from app.jobs.downloads import enqueue_scan
+    from app.jobs.queue import notify
+
+    await enqueue_scan(s)
+    await s.commit()
+    notify()
+    return {"ok": True}
 
 
 _BUILD_META = re.compile(r'<meta\s+name="hm-build"\s+content="([^"]+)"')

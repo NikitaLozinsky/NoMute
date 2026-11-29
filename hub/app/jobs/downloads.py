@@ -29,7 +29,7 @@ from app.events import bus
 from app.jobs.queue import PermanentError, enqueue, handler, notify, on_final_failure
 from app.library import probe
 from app.library.importer import ImportSpec, cleanup_dir, import_file, staging_dir_for
-from app.library.navidrome import admin_client
+from app.library.navidrome import resolved_admin_client
 from app.library.owned import find_existing, quiet, star_only
 from app.matching.select import (
     classify,
@@ -576,7 +576,7 @@ _scan_lock = asyncio.Lock()
 @handler("nd_scan")
 async def handle_scan(job: Job) -> None:
     async with _scan_lock:
-        nd = admin_client()
+        nd = await resolved_admin_client()
         try:
             await nd.scan_and_wait(poll_s=get_settings().nd_scan_poll_s)
             linked = await link_unlinked(nd)

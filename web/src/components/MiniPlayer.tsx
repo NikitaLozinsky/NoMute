@@ -101,85 +101,187 @@ export function MiniPlayer() {
   );
 
   return (
-    <div ref={box} className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-40 mx-auto max-w-2xl px-2 pb-2" role="region" aria-label="Прослушивание">
-      <div className="anim-up overflow-hidden rounded-xl border border-line bg-raised/95 shadow-2xl backdrop-blur">
-        <div className="flex items-center gap-2 py-1.5 pl-2 pr-1">
-          {STANDALONE ? (
-            <Link to="/player" className="flex min-w-0 flex-1 items-center gap-3" title="Открыть плеер">
-              {head}
-            </Link>
-          ) : track.album_ref ? (
-            <Link to={`/album/${enc(track.album_ref)}`} className="flex min-w-0 flex-1 items-center gap-3" title="Открыть альбом">
-              {head}
-            </Link>
-          ) : (
-            <div className="flex min-w-0 flex-1 items-center gap-3">{head}</div>
-          )}
-          {STANDALONE && (
-            <div className="hidden w-36 shrink-0 items-center gap-1.5 text-muted md:flex">
-              <Icon name="volume" size={18} className="shrink-0" />
-              <input type="range" className="hm-range min-w-0 flex-1" aria-label="Громкость"
-                aria-valuetext={`${Math.round(volume * 100)}%`}
-                min={0} max={100} step={1} value={Math.round(volume * 100)}
-                style={{ '--p': `${volume * 100}%` } as CSSProperties}
-                onChange={(e) => setVolume(Number(e.target.value) / 100)} />
+    <div
+      ref={box}
+      className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-40 mx-auto max-w-2xl px-2 pb-2 md:bottom-0 md:max-w-none md:px-4 md:pb-3"
+      role="region"
+      aria-label="Прослушивание"
+    >
+      <div className="anim-up overflow-hidden rounded-xl border border-line bg-raised/95 shadow-2xl backdrop-blur-xl md:rounded-2xl">
+        {/* Desktop 3-zone Spotify/Yandex-inspired bar (>= 768px) */}
+        <div className="hidden md:grid md:grid-cols-[minmax(220px,1fr)_minmax(340px,1.4fr)_minmax(220px,1fr)] md:items-center md:gap-4 md:px-4 md:py-2.5">
+          {/* Left: Cover + Track + Like */}
+          <div className="flex min-w-0 items-center gap-3">
+            {STANDALONE ? (
+              <Link to="/player" className="flex min-w-0 flex-1 items-center gap-3 hover:opacity-90" title="Открыть плеер">
+                {head}
+              </Link>
+            ) : track.album_ref ? (
+              <Link to={`/album/${enc(track.album_ref)}`} className="flex min-w-0 flex-1 items-center gap-3 hover:opacity-90" title="Открыть альбом">
+                {head}
+              </Link>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center gap-3">{head}</div>
+            )}
+            <LikeButton songId={info?.nd_song_id} refId={track.ref} title={track.title} data={{ ...track }} />
+          </div>
+
+          {/* Center: Controls + Progress bar */}
+          <div className="flex min-w-0 flex-col items-center gap-1">
+            <div className="flex items-center gap-2">
+              <IconButton icon="prev" label={canPrev ? 'Предыдущий трек' : 'Сначала'} onClick={prev} size={18} className="h-9 w-9 text-muted hover:text-fg" />
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={phase === 'error' ? 'Повторить' : playing ? 'Пауза' : 'Слушать'}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fg text-bg shadow-md transition hover:scale-105 active:scale-95"
+              >
+                {phase === 'error' ? (
+                  <Icon name="refresh" size={18} stroke={2.4} />
+                ) : waiting ? (
+                  <Spinner size={18} />
+                ) : playing ? (
+                  <Icon name="pause" size={18} stroke={3} />
+                ) : (
+                  <Icon name="play" size={18} stroke={2.4} className="translate-x-px" />
+                )}
+              </button>
+              <IconButton icon="next" label="Следующий трек" onClick={() => void next()} disabled={!canNext} size={18} className="h-9 w-9 text-muted hover:text-fg" />
+            </div>
+            <div className="flex w-full items-center gap-2 text-[11px] tabular-nums text-muted">
+              <span className="w-9 shrink-0 text-right">{fmtDuration(shownPos) || '0:00'}</span>
+              <input
+                type="range"
+                className="hm-range min-w-0 flex-1"
+                aria-label="Перемотка"
+                min={0}
+                max={Math.max(1, Math.round(duration))}
+                step={1}
+                value={Math.round(shownPos)}
+                disabled={!duration || phase === 'resolving' || phase === 'error'}
+                style={{ '--p': `${pct}%` } as CSSProperties}
+                onChange={(e) => setScrub(Number(e.target.value))}
+                onPointerUp={commit}
+                onKeyUp={commit}
+                onBlur={commit}
+              />
+              <span className="w-9 shrink-0">{fmtDuration(duration) || '–:––'}</span>
+            </div>
+          </div>
+
+          {/* Right: Download + Volume + Queue/Menu + Close */}
+          <div className="flex items-center justify-end gap-1.5">
+            {track.rec && (
+              <div className="hidden items-center gap-0.5 rounded-full border border-accent/25 bg-accent/10 px-2 py-0.5 text-[11px] text-accent xl:flex" role="group" aria-label="Рекомендация">
+                <Icon name="sparkle" size={12} />
+                <span className="max-w-28 truncate">{track.rec.label}</span>
+                <button type="button" onClick={() => void addRec(track)} aria-label="Добавить" className="ml-1 hover:text-fg">
+                  <Icon name="plus" size={12} />
+                </button>
+                <button type="button" onClick={() => void hideRec(track)} aria-label="Скрыть" className="ml-0.5 text-muted hover:text-fg">
+                  <Icon name="minus" size={12} />
+                </button>
+              </div>
+            )}
+            {STANDALONE && (
+              <div className="flex w-28 items-center gap-1.5 text-muted">
+                <Icon name="volume" size={16} className="shrink-0" />
+                <input
+                  type="range"
+                  className="hm-range min-w-0 flex-1"
+                  aria-label="Громкость"
+                  aria-valuetext={`${Math.round(volume * 100)}%`}
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(volume * 100)}
+                  style={{ '--p': `${volume * 100}%` } as CSSProperties}
+                  onChange={(e) => setVolume(Number(e.target.value) / 100)}
+                />
+              </div>
+            )}
+            {STANDALONE ? null : owned || dl ? (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center text-accent" title={owned || dl === 'done' ? 'Есть в библиотеке' : 'В загрузках'}>
+                <Icon name="check" size={18} stroke={2.6} />
+              </span>
+            ) : (
+              <IconButton icon="download" label="Скачать" onClick={download} busy={busy} size={18} className="h-9 w-9" />
+            )}
+            <TrackMenuButton track={{ ...track, nd_song_id: info?.nd_song_id }} className="w-9" inPlayer />
+            <IconButton icon="x" label="Закрыть плеер" onClick={stopListening} size={16} className="h-9 w-9 text-muted" />
+          </div>
+        </div>
+
+        {/* Mobile compact card (< 768px) */}
+        <div className="md:hidden">
+          <div className="flex items-center gap-2 py-1.5 pl-2 pr-1">
+            {STANDALONE ? (
+              <Link to="/player" className="flex min-w-0 flex-1 items-center gap-3" title="Открыть плеер">
+                {head}
+              </Link>
+            ) : track.album_ref ? (
+              <Link to={`/album/${enc(track.album_ref)}`} className="flex min-w-0 flex-1 items-center gap-3" title="Открыть альбом">
+                {head}
+              </Link>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center gap-3">{head}</div>
+            )}
+            <TrackMenuButton track={{ ...track, nd_song_id: info?.nd_song_id }} className="w-9" inPlayer />
+            <LikeButton songId={info?.nd_song_id} refId={track.ref} title={track.title} data={{ ...track }} className="-mr-1" />
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={phase === 'error' ? 'Повторить' : playing ? 'Пауза' : 'Слушать'}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fg text-bg transition active:scale-95"
+            >
+              {phase === 'error' ? (
+                <Icon name="refresh" size={20} stroke={2.4} />
+              ) : waiting ? (
+                <Spinner size={20} />
+              ) : playing ? (
+                <Icon name="pause" size={20} stroke={3} />
+              ) : (
+                <Icon name="play" size={20} stroke={2.4} className="translate-x-px" />
+              )}
+            </button>
+            {STANDALONE ? null : owned || dl ? (
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center text-accent" title={owned || dl === 'done' ? 'Есть в библиотеке' : 'В загрузках'}>
+                <Icon name="check" size={20} stroke={2.6} />
+              </span>
+            ) : (
+              <IconButton icon="download" label="Скачать" onClick={download} busy={busy} />
+            )}
+            <IconButton icon="x" label="Закрыть плеер" onClick={stopListening} size={18} className="w-9 text-muted" />
+          </div>
+          {track.rec && (
+            <div className="flex items-center gap-1 border-t border-line/60 py-0.5 pl-3 pr-1" role="group" aria-label="Рекомендация">
+              <Icon name="sparkle" size={14} className="shrink-0 text-accent" />
+              <span className="min-w-0 flex-1 truncate text-xs text-muted">{track.rec.label}</span>
+              <IconButton icon="plus" label={track.rec.label.includes('любим') ? 'В понравившиеся' : 'Добавить в плейлист'} onClick={() => void addRec(track)} size={18} className="h-8 w-9 !text-accent" />
+              <IconButton icon="minus" label="Не рекомендовать здесь" onClick={() => void hideRec(track)} size={18} className="h-8 w-9 text-muted" />
             </div>
           )}
-          <TrackMenuButton track={{ ...track, nd_song_id: info?.nd_song_id }} className="w-9" inPlayer />
-          <LikeButton songId={info?.nd_song_id} refId={track.ref} title={track.title} data={{ ...track }} className="-mr-1" />
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={phase === 'error' ? 'Повторить' : playing ? 'Пауза' : 'Слушать'}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fg text-bg transition active:scale-95"
-          >
-            {phase === 'error' ? (
-              <Icon name="refresh" size={20} stroke={2.4} />
-            ) : waiting ? (
-              <Spinner size={20} />
-            ) : playing ? (
-              <Icon name="pause" size={20} stroke={3} />
-            ) : (
-              <Icon name="play" size={20} stroke={2.4} className="translate-x-px" />
-            )}
-          </button>
-          {STANDALONE ? null : owned || dl ? (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center text-accent" title={owned || dl === 'done' ? 'Есть в библиотеке' : 'В загрузках'}>
-              <Icon name="check" size={20} stroke={2.6} />
-            </span>
-          ) : (
-            <IconButton icon="download" label="Скачать" onClick={download} busy={busy} />
-          )}
-          <IconButton icon="x" label="Закрыть плеер" onClick={stopListening} size={18} className="w-9 text-muted" />
-        </div>
-        {track.rec && (
-          <div className="flex items-center gap-1 border-t border-line/60 py-0.5 pl-3 pr-1" role="group" aria-label="Рекомендация">
-            <Icon name="sparkle" size={14} className="shrink-0 text-accent" />
-            <span className="min-w-0 flex-1 truncate text-xs text-muted">{track.rec.label}</span>
-            <IconButton icon="plus" label={track.rec.label.includes('любим') ? 'В понравившиеся' : 'Добавить в плейлист'} onClick={() => void addRec(track)} size={18} className="h-8 w-9 !text-accent" />
-            <IconButton icon="minus" label="Не рекомендовать здесь" onClick={() => void hideRec(track)} size={18} className="h-8 w-9 text-muted" />
+          <div className="flex items-center gap-2 pb-1 pl-1 pr-1 text-[11px] tabular-nums text-muted">
+            <IconButton icon="prev" label={canPrev ? 'Предыдущий трек' : 'Сначала'} onClick={prev} size={16} className="h-8 w-8 text-muted" />
+            <span className="w-9 shrink-0 text-right">{fmtDuration(shownPos) || '0:00'}</span>
+            <input
+              type="range"
+              className="hm-range min-w-0 flex-1"
+              aria-label="Перемотка"
+              min={0}
+              max={Math.max(1, Math.round(duration))}
+              step={1}
+              value={Math.round(shownPos)}
+              disabled={!duration || phase === 'resolving' || phase === 'error'}
+              style={{ '--p': `${pct}%` } as CSSProperties}
+              onChange={(e) => setScrub(Number(e.target.value))}
+              onPointerUp={commit}
+              onKeyUp={commit}
+              onBlur={commit}
+            />
+            <span className="w-9 shrink-0">{fmtDuration(duration) || '–:––'}</span>
+            <IconButton icon="next" label="Следующий трек" onClick={() => void next()} disabled={!canNext} size={16} className="h-8 w-8 text-muted" />
           </div>
-        )}
-        <div className="flex items-center gap-2 pb-1 pl-1 pr-1 text-[11px] tabular-nums text-muted">
-          <IconButton icon="prev" label={canPrev ? 'Предыдущий трек' : 'Сначала'} onClick={prev} size={16} className="h-8 w-8 text-muted" />
-          <span className="w-9 shrink-0 text-right">{fmtDuration(shownPos) || '0:00'}</span>
-          <input
-            type="range"
-            className="hm-range min-w-0 flex-1"
-            aria-label="Перемотка"
-            min={0}
-            max={Math.max(1, Math.round(duration))}
-            step={1}
-            value={Math.round(shownPos)}
-            disabled={!duration || phase === 'resolving' || phase === 'error'}
-            style={{ '--p': `${pct}%` } as CSSProperties}
-            onChange={(e) => setScrub(Number(e.target.value))}
-            onPointerUp={commit}
-            onKeyUp={commit}
-            onBlur={commit}
-          />
-          <span className="w-9 shrink-0">{fmtDuration(duration) || '–:––'}</span>
-          <IconButton icon="next" label="Следующий трек" onClick={() => void next()} disabled={!canNext} size={16} className="h-8 w-8 text-muted" />
         </div>
       </div>
     </div>

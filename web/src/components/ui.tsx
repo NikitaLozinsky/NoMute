@@ -134,7 +134,7 @@ export function SkeletonRows({ n = 6 }: { n?: number }) {
 
 export function PageHeader({ title, back, right, sub }: { title: ReactNode; back?: string; right?: ReactNode; sub?: ReactNode }) {
   return (
-    <header className="pt-safe sticky top-0 z-20 bg-bg/90 backdrop-blur">
+    <header className="pt-safe nm-subhdr">
       <div className="flex min-h-14 items-center gap-1 px-2">
         {back !== undefined ? (
           <IconButton icon="back" label="Назад" onClick={() => goBack(back)} />
