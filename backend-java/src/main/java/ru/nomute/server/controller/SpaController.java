@@ -9,10 +9,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.server.ResponseStatusException;
 import ru.nomute.server.config.NoMuteProperties;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -27,6 +30,13 @@ public class SpaController {
 
     public SpaController(NoMuteProperties props) {
         this.staticRoot = Path.of(props.staticDir()).toAbsolutePath().normalize();
+    }
+
+    @PostMapping("/share-target")
+    public ResponseEntity<Void> shareTarget(@CookieValue(name = "hm_session", defaultValue = "") String session) {
+        // Without the service worker, the PWA must ask the user to share again.
+        String location = session.isEmpty() ? "/#/login?next=share" : "/#/share?fallback=1";
+        return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create(location)).build();
     }
 
     @GetMapping({

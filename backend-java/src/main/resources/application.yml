@@ -8,8 +8,8 @@ spring:
     name: nomute-java-server
   servlet:
     multipart:
-      max-file-size: 250MB
-      max-request-size: 250MB
+      # The proxy must receive raw multipart bytes. Hub validates the streamed uploads.
+      enabled: false
   mvc:
     async:
       request-timeout: -1

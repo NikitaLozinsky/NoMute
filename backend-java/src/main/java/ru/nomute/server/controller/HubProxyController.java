@@ -20,9 +20,10 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Strangler Fig reverse proxy forwarding un-migrated /api/**, /app/**, and /share-target routes
+ * Strangler Fig reverse proxy forwarding remaining /api/** and /app/** routes
  * to the Python media/worker sidecar while streaming SSE and audio payloads without buffering.
  */
 @Controller
@@ -52,7 +53,6 @@ public class HubProxyController {
             HttpServletResponse resp
     ) throws IOException, InterruptedException {
         String target = buildTargetUri(req);
-        byte[] bodyBytes = mayHaveBody(req.getMethod()) ? req.getInputStream().readAllBytes() : null;
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(target))
                 .timeout(Duration.ofMinutes(15));
@@ -71,13 +71,18 @@ public class HubProxyController {
             builder.header("X-Forwarded-Proto", req.getScheme());
         }
 
-        HttpRequest.BodyPublisher publisher = (bodyBytes != null && bodyBytes.length > 0)
-                ? HttpRequest.BodyPublishers.ofByteArray(bodyBytes)
+        InputStream requestBody = mayHaveBody(req.getMethod()) ? req.getInputStream() : InputStream.nullInputStream();
+        AtomicReference<InputStream> body = new AtomicReference<>(requestBody);
+        HttpRequest.BodyPublisher publisher = mayHaveBody(req.getMethod())
+                ? HttpRequest.BodyPublishers.ofInputStream(() -> body.getAndSet(null))
                 : HttpRequest.BodyPublishers.noBody();
+        if (mayHaveBody(req.getMethod()) && req.getContentLengthLong() > 0) {
+            publisher = HttpRequest.BodyPublishers.fromPublisher(publisher, req.getContentLengthLong());
+        }
         builder.method(req.getMethod(), publisher);
 
         HttpResponse<InputStream> upstream;
-        try {
+        try (requestBody) {
             upstream = proxyClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
         } catch (IOException ex) {
             resp.setStatus(HttpServletResponse.SC_BAD_GATEWAY);
