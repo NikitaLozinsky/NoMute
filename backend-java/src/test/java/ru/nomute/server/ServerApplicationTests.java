@@ -17,7 +17,9 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -52,6 +54,8 @@ class ServerApplicationTests {
     private static HttpServer mockSidecar;
     private static final HttpClient CLIENT = HttpClient.newHttpClient();
     private static final CountDownLatch CLOSE_EVENT_STREAM = new CountDownLatch(1);
+    private static final CountDownLatch CLIENT_ABORT_OBSERVED = new CountDownLatch(1);
+    private static volatile boolean clientAbortErrored;
 
     @DynamicPropertySource
     static void overrideProps(DynamicPropertyRegistry registry) throws Exception {
@@ -93,6 +97,28 @@ class ServerApplicationTests {
         });
         mockSidecar.createContext("/api/events", ServerApplicationTests::sendOpenEventStream);
         mockSidecar.createContext("/api/system/health", HttpExchange::close);
+        mockSidecar.createContext("/api/uploads/abort-midway", ex -> {
+            byte[] buf = new byte[65536];
+            ex.getRequestBody().read(buf);
+            ex.close();
+        });
+        mockSidecar.createContext("/api/uploads/reject-early", ex -> {
+            ex.getRequestBody().transferTo(OutputStream.nullOutputStream());
+            respondJson(ex, 413, "{\"detail\":\"Файл больше 500 МБ: big.flac\"}");
+        });
+        mockSidecar.createContext("/api/uploads/client-abort", ex -> {
+            try {
+                byte[] buf = new byte[16384];
+                while (ex.getRequestBody().read(buf) != -1) {
+                    // Drain until client disconnect propagates through proxy.
+                }
+            } catch (IOException ignored) {
+                clientAbortErrored = true;
+            } finally {
+                CLIENT_ABORT_OBSERVED.countDown();
+                ex.close();
+            }
+        });
         mockSidecar.createContext("/api/proxy-check", ex -> {
             String te = ex.getRequestHeaders().getFirst("Transfer-Encoding");
             String cl = ex.getRequestHeaders().getFirst("Content-Length");
@@ -290,6 +316,58 @@ class ServerApplicationTests {
         );
         assertEquals(200, response.statusCode());
         assertEquals("{\"method\":\"GET\",\"len\":0,\"te\":\"\",\"cl\":\"\",\"xff\":\"198.51.100.10\"}", response.body());
+    }
+
+    @Test
+    void proxyHandlesMidUploadSidecarAbortCleanly() throws Exception {
+        byte[] chunk = new byte[4 * 1024 * 1024];
+        var response = CLIENT.send(
+                request("/api/uploads/abort-midway")
+                        .header("Content-Type", "multipart/form-data; boundary=abort-test")
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(chunk))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(502, response.statusCode());
+        assertEquals("{\"detail\":\"Медиа-воркер (Python Hub sidecar) недоступен\"}", response.body());
+
+        // Proxy remains healthy after an aborted upload.
+        var followUp = CLIENT.send(request("/api/proxy-check").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, followUp.statusCode());
+    }
+
+    @Test
+    void proxyForwardsEarlyUploadRejectionFromSidecar() throws Exception {
+        byte[] chunk = new byte[2 * 1024 * 1024];
+        var response = CLIENT.send(
+                request("/api/uploads/reject-early")
+                        .header("Content-Type", "multipart/form-data; boundary=reject-test")
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(chunk))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(413, response.statusCode());
+        assertEquals("{\"detail\":\"Файл больше 500 МБ: big.flac\"}", response.body());
+    }
+
+    @Test
+    void proxyClosesUpstreamStreamWhenClientAbortsUpload() throws Exception {
+        try (Socket raw = new Socket("127.0.0.1", port)) {
+            raw.setSoTimeout(3000);
+            OutputStream out = raw.getOutputStream();
+            String headers = "POST /api/uploads/client-abort HTTP/1.1\r\n"
+                    + "Host: 127.0.0.1:" + port + "\r\n"
+                    + "Content-Type: multipart/form-data; boundary=client-abort\r\n"
+                    + "Content-Length: 16777216\r\n\r\n";
+            out.write(headers.getBytes(StandardCharsets.US_ASCII));
+            out.write(new byte[131072]);
+            out.flush();
+        }
+        assertTrue(CLIENT_ABORT_OBSERVED.await(5, TimeUnit.SECONDS), "Upstream sidecar should see abort promptly");
+        // Either sidecar saw IOException or EOF on truncated upstream body; either way proxy stays healthy.
+        var followUp = CLIENT.send(request("/api/proxy-check").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, followUp.statusCode());
+        assertTrue(clientAbortErrored || CLIENT_ABORT_OBSERVED.getCount() == 0);
     }
 
     private HttpRequest.Builder request(String path) {

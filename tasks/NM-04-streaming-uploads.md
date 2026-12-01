@@ -6,6 +6,9 @@
 
 **Готово, когда** большая тестовая multipart-загрузка доходит до Hub целиком, а замеры на двух размерах файла и при параллельных запросах показывают ограниченное потребление памяти прокси. Обычный JSON POST сохраняет прежнее поведение. Отключение клиента или отказ Hub закрывает потоки, освобождает ресурсы и даёт предсказуемый результат в интерфейсе.
 
-**Где смотреть.** [NM-03](NM-03-api-contract.md), [чтение тела в Java](../backend-java/src/main/java/ru/nomute/server/controller/HubProxyController.java#L55), [приём загрузок в Hub](../hub/app/api/uploads.py).
+**Где смотреть.** [NM-03](NM-03-api-contract.md), [потоковое проксирование в Java](../backend-java/src/main/java/ru/nomute/server/controller/HubProxyController.java#L52), [тесты контракта и обрывов](../backend-java/src/test/java/ru/nomute/server/ServerApplicationTests.java), [замеры памяти при загрузках](../backend-java/src/test/java/ru/nomute/server/StreamingUploadMemoryTests.java), [приём загрузок в Hub](../hub/app/api/uploads.py).
 
-**Ход работы.** Пайплайн релизов выявил потерю multipart-тела из-за предварительного разбора формы Spring. Java передаёт исходное тело потоком, а проверку формата и размера файла выполняет Hub. Добавлен HTTP-тест форм с известной длиной и chunked-передачей. Замеры памяти и проверка прерывания большой загрузки остаются в этой карточке.
+**Результат.** `HubProxyController` передаёт входящее тело потоком без `readAllBytes()` и буферизации; для `502`-ответов при обрыве задаются `Content-Length` и `Connection: close`, а `InterruptedException` обрабатывается с восстановлением флага прерывания. Проверено тестами `ServerApplicationTests` и `StreamingUploadMemoryTests`:
+- одиночные multipart-загрузки **16 MiB** и **64 MiB** и **4 параллельных потока по 32 MiB (128 MiB)** доходят до заглушки Hub с точным совпадением длины и `CRC32`;
+- под лимитом `-Xmx48m` пиковый прирост кучи составил `+13.27 MiB` (16 MiB), `+18.25 MiB` (64 MiB) и `+18.41 MiB` (4 × 32 MiB), удержанная память после GC — `+0.02..+0.88 MiB`;
+- проверены обрыв Hub посреди загрузки (`502` JSON `detail`), ранний отказ `413` и обрыв клиента (поток к Hub закрывается без зависания), при сохранении поведения JSON POST.

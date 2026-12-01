@@ -52,7 +52,7 @@ public class HubProxyController {
     public StreamingResponseBody proxyToPythonSidecar(
             HttpServletRequest req,
             HttpServletResponse resp
-    ) throws IOException, InterruptedException {
+    ) throws IOException {
         String target = buildTargetUri(req);
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(target))
@@ -106,11 +106,12 @@ public class HubProxyController {
         try (requestBody) {
             upstream = proxyClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
         } catch (IOException ex) {
-            resp.setStatus(HttpServletResponse.SC_BAD_GATEWAY);
-            resp.setContentType("application/json;charset=UTF-8");
-            resp.setHeader("X-Hub-Handler", "Java :: HubProxyController (sidecar unreachable)");
-            byte[] err = "{\"detail\":\"Медиа-воркер (Python Hub sidecar) недоступен\"}".getBytes(StandardCharsets.UTF_8);
-            return out -> out.write(err);
+            return badGateway(resp, "Java :: HubProxyController (sidecar unreachable)",
+                    "{\"detail\":\"Медиа-воркер (Python Hub sidecar) недоступен\"}");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return badGateway(resp, "Java :: HubProxyController (interrupted)",
+                    "{\"detail\":\"Запрос к медиа-воркеру прерван\"}");
         }
 
         resp.setStatus(upstream.statusCode());
@@ -147,6 +148,19 @@ public class HubProxyController {
                     }
                 }
             }
+        };
+    }
+
+    private static StreamingResponseBody badGateway(HttpServletResponse resp, String handlerHeader, String jsonBody) {
+        byte[] err = jsonBody.getBytes(StandardCharsets.UTF_8);
+        resp.setStatus(HttpServletResponse.SC_BAD_GATEWAY);
+        resp.setContentType("application/json;charset=UTF-8");
+        resp.setContentLength(err.length);
+        resp.setHeader("Connection", "close");
+        resp.setHeader("X-Hub-Handler", handlerHeader);
+        return out -> {
+            out.write(err);
+            out.flush();
         };
     }
 
