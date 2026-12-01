@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -70,16 +71,36 @@ public class HubProxyController {
         if (req.getHeader("X-Forwarded-Proto") == null) {
             builder.header("X-Forwarded-Proto", req.getScheme());
         }
-
-        InputStream requestBody = mayHaveBody(req.getMethod()) ? req.getInputStream() : InputStream.nullInputStream();
-        AtomicReference<InputStream> body = new AtomicReference<>(requestBody);
-        HttpRequest.BodyPublisher publisher = mayHaveBody(req.getMethod())
-                ? HttpRequest.BodyPublishers.ofInputStream(() -> body.getAndSet(null))
-                : HttpRequest.BodyPublishers.noBody();
-        if (mayHaveBody(req.getMethod()) && req.getContentLengthLong() > 0) {
-            publisher = HttpRequest.BodyPublishers.fromPublisher(publisher, req.getContentLengthLong());
+        String remoteAddr = req.getRemoteAddr();
+        if (remoteAddr != null && !remoteAddr.isBlank()) {
+            List<String> existingForwardedFor = Collections.list(req.getHeaders("X-Forwarded-For")).stream()
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            String forwardedFor = existingForwardedFor.isEmpty()
+                    ? remoteAddr
+                    : String.join(", ", existingForwardedFor) + ", " + remoteAddr;
+            builder.setHeader("X-Forwarded-For", forwardedFor);
         }
-        builder.method(req.getMethod(), publisher);
+
+        long contentLength = req.getContentLengthLong();
+        String method = req.getMethod().toUpperCase(Locale.ROOT);
+        boolean sendBody = mayHaveBody(method) && contentLength != 0;
+        InputStream requestBody = sendBody ? req.getInputStream() : InputStream.nullInputStream();
+        AtomicReference<InputStream> body = new AtomicReference<>(requestBody);
+        if ("GET".equals(method)) {
+            builder.GET();
+        } else if ("HEAD".equals(method)) {
+            builder.HEAD();
+        } else if (!sendBody) {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            HttpRequest.BodyPublisher publisher = HttpRequest.BodyPublishers.ofInputStream(() -> body.getAndSet(null));
+            if (contentLength > 0) {
+                publisher = HttpRequest.BodyPublishers.fromPublisher(publisher, contentLength);
+            }
+            builder.method(method, publisher);
+        }
 
         HttpResponse<InputStream> upstream;
         try (requestBody) {

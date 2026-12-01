@@ -93,6 +93,21 @@ class ServerApplicationTests {
         });
         mockSidecar.createContext("/api/events", ServerApplicationTests::sendOpenEventStream);
         mockSidecar.createContext("/api/system/health", HttpExchange::close);
+        mockSidecar.createContext("/api/proxy-check", ex -> {
+            String te = ex.getRequestHeaders().getFirst("Transfer-Encoding");
+            String cl = ex.getRequestHeaders().getFirst("Content-Length");
+            String xff = ex.getRequestHeaders().getFirst("X-Forwarded-For");
+            byte[] body = ex.getRequestBody().readAllBytes();
+            String json = String.format(
+                    "{\"method\":\"%s\",\"len\":%d,\"te\":\"%s\",\"cl\":\"%s\",\"xff\":\"%s\"}",
+                    ex.getRequestMethod(),
+                    body.length,
+                    te == null ? "" : te,
+                    cl == null ? "" : cl,
+                    xff == null ? "" : xff
+            );
+            respondJson(ex, 200, json);
+        });
         mockSidecar.start();
         int mockPort = mockSidecar.getAddress().getPort();
 
@@ -253,6 +268,28 @@ class ServerApplicationTests {
         assertEquals(502, response.statusCode());
         assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("application/json"));
         assertEquals("{\"detail\":\"Медиа-воркер (Python Hub sidecar) недоступен\"}", response.body());
+    }
+
+    @Test
+    void proxyForwardsEmptyPostWithoutChunkedEncoding() throws Exception {
+        var response = CLIENT.send(
+                request("/api/proxy-check").POST(HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, response.statusCode());
+        assertEquals("{\"method\":\"POST\",\"len\":0,\"te\":\"\",\"cl\":\"0\",\"xff\":\"127.0.0.1\"}", response.body());
+    }
+
+    @Test
+    void proxyPreservesForwardedClientIpAcrossTomcatRemoteIpValve() throws Exception {
+        // Loopback is a trusted proxy under server.forward-headers-strategy=native: Tomcat resolves
+        // X-Forwarded-For into remoteAddr and strips the header, so the proxy must re-emit it for Hub.
+        var response = CLIENT.send(
+                request("/api/proxy-check").header("X-Forwarded-For", "198.51.100.10").GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, response.statusCode());
+        assertEquals("{\"method\":\"GET\",\"len\":0,\"te\":\"\",\"cl\":\"\",\"xff\":\"198.51.100.10\"}", response.body());
     }
 
     private HttpRequest.Builder request(String path) {
