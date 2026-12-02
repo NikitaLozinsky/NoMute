@@ -6,6 +6,7 @@ import hmac
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth
@@ -38,3 +39,44 @@ async def resolve_session(request: Request, s: AsyncSession = Depends(get_sessio
         },
         headers={"Cache-Control": "no-store"},
     )
+
+
+class LibraryContextIn(BaseModel):
+    song_ids: list[str] = Field(default_factory=list)
+    include_likes: bool = False
+
+
+@router.post("/library-context", dependencies=[Depends(_require_internal_key)])
+async def library_context(body: LibraryContextIn, request: Request,
+                          s: AsyncSession = Depends(get_session, scope="function")):
+    """Read Hub-owned data for Java projections; the caller's session selects the user, never an input id."""
+    from fastapi.encoders import jsonable_encoder
+    from sqlalchemy import select
+
+    from app.favorites import snapshot
+    from app.imports.apply import _user_likes
+    from app.models import CatalogCache, ImportItem, Track
+
+    user = await auth.current_user(request, s)
+    tracks = {}
+    ids = list(dict.fromkeys(body.song_ids))
+    for start in range(0, len(ids), 500):
+        for t in (await s.scalars(select(Track).where(Track.nd_song_id.in_(ids[start:start + 500])))):
+            tracks[t.nd_song_id] = {"id": t.id, "deezer_track_id": t.deezer_track_id, "explicit": t.explicit}
+    states, pending, cached = [], [], {}
+    if body.include_likes:
+        states = [{"target_type": st.target_type, "liked": st.liked, "since": st.since, "ref": st.ref,
+                   "nd_id": st.nd_id, "data": st.data, "aliases": st.aliases}
+                  for st in (await snapshot(s, user.id)).values()]
+        pending = [{"ref": item.ref, "data": item.raw_json or {}} for item in
+                   (await s.scalars(_user_likes(user.id).where(ImportItem.status.in_(("waiting", "queued")))))]
+        refs = {item["ref"] for item in pending}
+        refs.update(st["ref"] or f"nd:{st['nd_id']}" for st in states
+                    if st["target_type"] == "track" and st["liked"] and (st["ref"] or st["nd_id"]))
+        keys = sorted({key for ref in refs for key in (f"listen:{ref}", f"mix:track:{ref}",
+                      f"dz:track:{ref[3:]}" if ref.startswith("dz:") else "") if key})
+        for start in range(0, len(keys), 500):
+            for row in (await s.scalars(select(CatalogCache).where(CatalogCache.key.in_(keys[start:start + 500])))):
+                cached[row.key] = row.payload_json.get("v") or {}
+    return JSONResponse(jsonable_encoder({"tracks": tracks, "states": states, "pending": pending, "cached": cached}),
+                        headers={"Cache-Control": "no-store"})

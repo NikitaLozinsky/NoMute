@@ -46,19 +46,48 @@ public class HubSessionService {
     }
 
     public UserCredentials requireUser(HttpServletRequest request) {
+        JsonNode root = internalCall(request, "/internal/session", null);
+        long id = root.path("id").asLong(-1);
+        String username = root.path("username").asText("");
+        String password = root.path("password").asText("");
+        boolean isAdmin = root.path("is_admin").asBoolean(false);
+        if (id < 0 || username.isEmpty() || password.isEmpty()) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
+        }
+        return new UserCredentials(id, username, password, isAdmin);
+    }
+
+    public JsonNode libraryContext(HttpServletRequest request, JsonNode songs, boolean includeLikes) {
+        var payload = mapper.createObjectNode();
+        var ids = payload.putArray("song_ids");
+        for (JsonNode song : songs) {
+            String id = song.path("id").asText("");
+            if (!id.isEmpty()) ids.add(id);
+        }
+        payload.put("include_likes", includeLikes);
+        JsonNode context = internalCall(request, "/internal/library-context", payload);
+        if (!context.path("tracks").isObject() || !context.path("states").isArray()
+                || !context.path("pending").isArray() || !context.path("cached").isObject()) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
+        }
+        return context;
+    }
+
+    private JsonNode internalCall(HttpServletRequest request, String path, JsonNode payload) {
         String token = extractSessionToken(request);
         if (token == null) {
             throw new HubApiException(HttpStatus.UNAUTHORIZED, "Требуется вход");
         }
         String key = resolveInternalKey();
         String base = trimSlash(props.pythonHubUrl());
-        HttpRequest hubReq = HttpRequest.newBuilder(URI.create(base + "/internal/session"))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(base + path))
                 .timeout(Duration.ofSeconds(5))
                 .header("Accept", "application/json")
                 .header("Cookie", SESSION_COOKIE + "=" + token)
                 .header(INTERNAL_KEY_HEADER, key)
-                .GET()
-                .build();
+                .header("Content-Type", "application/json");
+        HttpRequest hubReq = payload == null ? builder.GET().build()
+                : builder.POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
 
         HttpResponse<String> response;
         try {
@@ -79,16 +108,8 @@ public class HubSessionService {
 
         try {
             JsonNode root = mapper.readTree(response.body());
-            long id = root.path("id").asLong(-1);
-            String username = root.path("username").asText("");
-            String password = root.path("password").asText("");
-            boolean isAdmin = root.path("is_admin").asBoolean(false);
-            if (id < 0 || username.isEmpty() || password.isEmpty()) {
-                throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
-            }
-            return new UserCredentials(id, username, password, isAdmin);
-        } catch (HubApiException ex) {
-            throw ex;
+            if (root == null || !root.isObject()) throw new IOException("Expected object");
+            return root;
         } catch (IOException ex) {
             throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
         }
