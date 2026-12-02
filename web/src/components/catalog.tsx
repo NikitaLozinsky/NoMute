@@ -190,7 +190,7 @@ export function TrackRow({
           STANDALONE && !(link && track.album_ref) && play ? null : <TrackStatus owned downloading={false} onDownload={download} onPlay={play} />
         ) : (
           <>
-            <ListenButton track={track} onListen={listenHere} />
+            {!STANDALONE && <ListenButton track={track} onListen={listenHere} />}
             <TrackStatus owned={dl === 'done'} downloading={track.downloading || dl === 'queued'} onDownload={download} busy={busy} />
           </>
         )}

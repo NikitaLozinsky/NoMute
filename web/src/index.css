@@ -551,7 +551,8 @@
   );
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  padding: 10px 16px 4px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  padding-bottom: 4px;
 }
 :root[data-style='capsule'] .nm-topbar::before,
 :root[data-style='capsule'] .nm-header-glow {

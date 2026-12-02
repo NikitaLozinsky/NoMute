@@ -72,12 +72,12 @@ export function MiniPlayer() {
     setBusy(false);
   };
 
-  const head = (
+  const renderMeta = (showInlineStatus: boolean) => (
     <>
       <Cover src={track.cover_small_url || track.cover_url} size={44} alt="" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-medium leading-tight">{track.title}</div>
-        {status ? (
+        {showInlineStatus && status ? (
           <div className={cx('text-[13px] leading-tight', phase === 'error' ? 'line-clamp-2 text-danger' : 'truncate text-muted')}>{status}</div>
         ) : (
           <div className="flex items-center gap-1.5 text-[13px] leading-tight text-muted">
@@ -99,6 +99,8 @@ export function MiniPlayer() {
       </div>
     </>
   );
+  const head = renderMeta(true);
+  const mobileHead = renderMeta(false);
 
   return (
     <div
@@ -214,45 +216,58 @@ export function MiniPlayer() {
 
         {/* Mobile compact card (< 768px) */}
         <div className="md:hidden">
-          <div className="flex items-center gap-2 py-1.5 pl-2 pr-1">
+          <div className="flex items-center gap-1.5 py-1.5 pl-2 pr-1">
             {STANDALONE ? (
-              <Link to="/player" className="flex min-w-0 flex-1 items-center gap-3" title="Открыть плеер">
-                {head}
+              <Link to="/player" className="flex min-w-0 flex-1 items-center gap-2.5" title="Открыть плеер">
+                {mobileHead}
               </Link>
             ) : track.album_ref ? (
-              <Link to={`/album/${enc(track.album_ref)}`} className="flex min-w-0 flex-1 items-center gap-3" title="Открыть альбом">
-                {head}
+              <Link to={`/album/${enc(track.album_ref)}`} className="flex min-w-0 flex-1 items-center gap-2.5" title="Открыть альбом">
+                {mobileHead}
               </Link>
             ) : (
-              <div className="flex min-w-0 flex-1 items-center gap-3">{head}</div>
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">{mobileHead}</div>
             )}
-            <TrackMenuButton track={{ ...track, nd_song_id: info?.nd_song_id }} className="w-9" inPlayer />
-            <LikeButton songId={info?.nd_song_id} refId={track.ref} title={track.title} data={{ ...track }} className="-mr-1" />
-            <button
-              type="button"
-              onClick={toggle}
-              aria-label={phase === 'error' ? 'Повторить' : playing ? 'Пауза' : 'Слушать'}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fg text-bg transition active:scale-95"
-            >
-              {phase === 'error' ? (
-                <Icon name="refresh" size={20} stroke={2.4} />
-              ) : waiting ? (
-                <Spinner size={20} />
-              ) : playing ? (
-                <Icon name="pause" size={20} stroke={3} />
+            <div className="flex shrink-0 items-center gap-0.5">
+              <LikeButton songId={info?.nd_song_id} refId={track.ref} title={track.title} data={{ ...track }} size={18} className="h-9 w-9" />
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={phase === 'error' ? 'Повторить' : playing ? 'Пауза' : 'Слушать'}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fg text-bg transition active:scale-95"
+              >
+                {phase === 'error' ? (
+                  <Icon name="refresh" size={18} stroke={2.4} />
+                ) : waiting ? (
+                  <Spinner size={18} />
+                ) : playing ? (
+                  <Icon name="pause" size={18} stroke={3} />
+                ) : (
+                  <Icon name="play" size={18} stroke={2.4} className="translate-x-px" />
+                )}
+              </button>
+              {STANDALONE ? null : owned || dl ? (
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center text-accent" title={owned || dl === 'done' ? 'Есть в библиотеке' : 'В загрузках'}>
+                  <Icon name="check" size={18} stroke={2.6} />
+                </span>
               ) : (
-                <Icon name="play" size={20} stroke={2.4} className="translate-x-px" />
+                <IconButton icon="download" label="Скачать" onClick={download} busy={busy} size={18} className="h-9 w-9" />
               )}
-            </button>
-            {STANDALONE ? null : owned || dl ? (
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center text-accent" title={owned || dl === 'done' ? 'Есть в библиотеке' : 'В загрузках'}>
-                <Icon name="check" size={20} stroke={2.6} />
-              </span>
-            ) : (
-              <IconButton icon="download" label="Скачать" onClick={download} busy={busy} />
-            )}
-            <IconButton icon="x" label="Закрыть плеер" onClick={stopListening} size={18} className="w-9 text-muted" />
+              <IconButton icon="x" label="Закрыть плеер" onClick={stopListening} size={17} className="h-9 w-9 text-muted" />
+            </div>
           </div>
+          {status && (
+            <div
+              role={phase === 'error' ? 'alert' : 'status'}
+              className={cx(
+                'flex items-center gap-1.5 border-t border-line/60 px-3 py-1 text-[12px] leading-snug',
+                phase === 'error' ? 'bg-danger/10 text-danger' : 'text-muted',
+              )}
+            >
+              {waiting && <Spinner size={12} />}
+              <span className="min-w-0 flex-1 break-words">{status}</span>
+            </div>
+          )}
           {track.rec && (
             <div className="flex items-center gap-1 border-t border-line/60 py-0.5 pl-3 pr-1" role="group" aria-label="Рекомендация">
               <Icon name="sparkle" size={14} className="shrink-0 text-accent" />
@@ -261,9 +276,9 @@ export function MiniPlayer() {
               <IconButton icon="minus" label="Не рекомендовать здесь" onClick={() => void hideRec(track)} size={18} className="h-8 w-9 text-muted" />
             </div>
           )}
-          <div className="flex items-center gap-2 pb-1 pl-1 pr-1 text-[11px] tabular-nums text-muted">
+          <div className="flex items-center gap-1.5 pb-1 pl-1 pr-1 text-[11px] tabular-nums text-muted">
             <IconButton icon="prev" label={canPrev ? 'Предыдущий трек' : 'Сначала'} onClick={prev} size={16} className="h-8 w-8 text-muted" />
-            <span className="w-9 shrink-0 text-right">{fmtDuration(shownPos) || '0:00'}</span>
+            <span className="w-8 shrink-0 text-right">{fmtDuration(shownPos) || '0:00'}</span>
             <input
               type="range"
               className="hm-range min-w-0 flex-1"
@@ -279,8 +294,9 @@ export function MiniPlayer() {
               onKeyUp={commit}
               onBlur={commit}
             />
-            <span className="w-9 shrink-0">{fmtDuration(duration) || '–:––'}</span>
+            <span className="w-8 shrink-0">{fmtDuration(duration) || '–:––'}</span>
             <IconButton icon="next" label="Следующий трек" onClick={() => void next()} disabled={!canNext} size={16} className="h-8 w-8 text-muted" />
+            <TrackMenuButton track={{ ...track, nd_song_id: info?.nd_song_id }} className="h-8 w-8" inPlayer />
           </div>
         </div>
       </div>

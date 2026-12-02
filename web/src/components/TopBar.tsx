@@ -151,9 +151,11 @@ export function TopBar({
     header.style.setProperty('--hy', `${hy}px`);
   };
 
+  const showQuickSearch = routePath !== '/search';
+
   return (
     <>
-      <header ref={headerRef} onPointerMove={onHeaderMove} className="nm-topbar pt-safe md:pl-60 lg:pl-64">
+      <header ref={headerRef} onPointerMove={onHeaderMove} className="nm-topbar pt-safe px-4 md:pl-64 md:pr-4 lg:pl-68">
         <div className="nm-header-glow" aria-hidden="true" />
         <div
           className={cx(
@@ -185,24 +187,26 @@ export function TopBar({
             >
               <Icon name="back" size={16} />
             </button>
-            <form
-              className="relative min-w-0 flex-1 max-w-md"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const term = quickQ.trim();
-                navigate(term ? `/search?q=${encodeURIComponent(term)}` : '/search');
-              }}
-            >
-              <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dim" />
-              <input
-                type="search"
-                value={quickQ}
-                onChange={(e) => setQuickQ(e.target.value)}
-                placeholder="Что хотите послушать?"
-                aria-label="Быстрый поиск"
-                className="h-8 w-full rounded-full border border-line/70 bg-bg/55 pl-9 pr-3 text-[13px] text-fg placeholder:text-dim focus:border-accent/65 focus:outline-none"
-              />
-            </form>
+            {showQuickSearch && (
+              <form
+                className="relative min-w-0 flex-1 max-w-md"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const term = quickQ.trim();
+                  navigate(term ? `/search?q=${encodeURIComponent(term)}` : '/search');
+                }}
+              >
+                <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dim" />
+                <input
+                  type="search"
+                  value={quickQ}
+                  onChange={(e) => setQuickQ(e.target.value)}
+                  placeholder="Что хотите послушать?"
+                  aria-label="Быстрый поиск"
+                  className="h-8 w-full rounded-full border border-line/70 bg-bg/55 pl-9 pr-3 text-[13px] text-fg placeholder:text-dim focus:border-accent/65 focus:outline-none"
+                />
+              </form>
+            )}
           </div>
 
           <div className="flex items-center gap-1">
