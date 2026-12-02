@@ -45,6 +45,43 @@ public class MediaLibraryService {
         return out;
     }
 
+    public ArrayNode playlists(HttpServletRequest request) {
+        var user = sessions.requireUser(request);
+        JsonNode items;
+        try {
+            items = nd.call(user, "getPlaylists", Map.of()).path("playlists").path("playlist");
+        } catch (HubApiException ex) {
+            // Standalone Hub's list route uses the generic error handler, unlike the playlist page.
+            throw new HubApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Внутренняя ошибка сервера");
+        }
+        ArrayNode out = mapper.createArrayNode();
+        for (JsonNode p : items) {
+            JsonNode owner = p.path("owner");
+            if (owner.isMissingNode() || owner.isNull() || user.username().equals(owner.asText())) out.add(playlistOut(p));
+        }
+        return out;
+    }
+
+    public ObjectNode playlist(HttpServletRequest request, String id) {
+        var user = sessions.requireUser(request);
+        JsonNode p = nd.call(user, "getPlaylist", Map.of("id", id), "Плейлист не найден").path("playlist");
+        if (p.path("id").asText("").isEmpty()) throw new HubApiException(HttpStatus.NOT_FOUND, "Плейлист не найден");
+        ObjectNode out = playlistOut(p);
+        JsonNode context = sessions.libraryContext(request, p.path("entry"), false);
+        out.set("tracks", songs(p.path("entry"), context.path("tracks")));
+        return out;
+    }
+
+    private ObjectNode playlistOut(JsonNode p) {
+        ObjectNode out = mapper.createObjectNode();
+        out.put("id", p.path("id").asText());
+        out.put("name", p.path("name").asText(""));
+        out.put("song_count", p.path("songCount").asInt());
+        out.put("duration_s", p.path("duration").asInt());
+        out.set("cover_art", nullable(p.path("coverArt")));
+        return out;
+    }
+
     public ObjectNode liked(HttpServletRequest request) {
         var user = sessions.requireUser(request);
         JsonNode body = nd.call(user, "getStarred2", Map.of()).path("starred2");

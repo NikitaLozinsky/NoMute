@@ -281,7 +281,7 @@ def java_medialib_contract():
     import json
     from pathlib import Path
 
-    path = Path(__file__).resolve().parents[2] / "backend-java/src/test/resources/medialib/liked.json"
+    path = Path(__file__).resolve().parent / "fixtures/medialib/liked.json"
     return json.loads(path.read_text())
 
 
@@ -340,6 +340,24 @@ async def test_java_liked_fixture_matches_python_projection(env, monkeypatch, ja
     album = await env["client"].get("/api/nd/albums/al1")
     assert album.status_code == 200, album.text
     assert album.json() == fixture["expected_album"]
+
+    from app.api import playlists
+    from app.library.navidrome import NavidromeClient
+
+    async def nd_playlist(*_args, **_kwargs):
+        return fixture["playlist"]
+
+    async def nd_playlists(*_args, **_kwargs):
+        return fixture["playlists"]
+
+    monkeypatch.setattr(playlists, "nd_call", nd_playlist)
+    monkeypatch.setattr(NavidromeClient, "get_playlists", nd_playlists)
+    page = await env["client"].get("/api/playlists/pl1")
+    assert page.status_code == 200, page.text
+    assert page.json() == fixture["expected_playlist"]
+    listing = await env["client"].get("/api/playlists")
+    assert listing.status_code == 200, listing.text
+    assert listing.json() == fixture["expected_playlists"]
 
 
 async def test_internal_library_context_requires_both_key_and_session(env):

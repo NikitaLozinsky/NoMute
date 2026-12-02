@@ -196,6 +196,10 @@ public class NavidromeSubsonicClient {
     }
 
     JsonNode call(UserCredentials user, String endpoint, Map<String, String> params) {
+        return call(user, endpoint, params, "Не найдено в библиотеке");
+    }
+
+    JsonNode call(UserCredentials user, String endpoint, Map<String, String> params, String notFound) {
         HttpRequest req = request(user, endpoint, params);
         HttpResponse<String> response;
         try {
@@ -225,7 +229,7 @@ public class NavidromeSubsonicClient {
             int code = err.path("code").asInt(0);
             String msg = err.path("message").asText("unknown error");
             if (code == 70) {
-                throw new HubApiException(HttpStatus.NOT_FOUND, "Не найдено в библиотеке");
+                throw new HubApiException(HttpStatus.NOT_FOUND, notFound);
             }
             if (code == 50) {
                 throw new HubApiException(HttpStatus.FORBIDDEN, "Нет прав на это в библиотеке");
@@ -259,6 +263,8 @@ public class NavidromeSubsonicClient {
     private static boolean isTruthyStarred(JsonNode node) {
         if (node == null || node.isNull() || node.isMissingNode()) return false;
         if (node.isBoolean()) return node.asBoolean();
+        if (node.isNumber()) return node.asDouble() != 0;
+        if (node.isContainerNode()) return !node.isEmpty();
         return !node.asText("").isEmpty();
     }
 

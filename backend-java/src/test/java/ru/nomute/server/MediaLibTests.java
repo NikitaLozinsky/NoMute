@@ -57,7 +57,7 @@ class MediaLibTests {
             } else if (!"hm_session=valid".equals(ex.getRequestHeaders().getFirst("Cookie"))) {
                 json(ex, 401, "{\"detail\":\"Сессия истекла, войдите снова\"}");
             } else {
-                json(ex, 200, "{\"id\":1,\"username\":\"username\",\"password\":\"test-password\",\"is_admin\":false}");
+                json(ex, 200, "{\"id\":1,\"username\":\"admin\",\"password\":\"test-password\",\"is_admin\":false}");
             }
         });
         hub.createContext("/internal/library-context", ex -> {
@@ -65,7 +65,8 @@ class MediaLibTests {
             assertEquals("hm_session=valid", ex.getRequestHeaders().getFirst("Cookie"));
             assertEquals("POST", ex.getRequestMethod());
             var payload = JSON.readTree(ex.getRequestBody());
-            assertEquals(JSON.readTree("[\"ndK\",\"ndZ\"]"), payload.path("song_ids"));
+            var expectedIds = "playlist".equals(CONTEXT_MODE.get()) ? "[\"ndK\",\"ndZ\",\"ndK\"]" : "[\"ndK\",\"ndZ\"]";
+            assertEquals(JSON.readTree(expectedIds), payload.path("song_ids"));
             String mode = CONTEXT_MODE.get();
             if ("down".equals(mode)) { ex.close(); return; }
             if ("expired".equals(mode)) { json(ex, 401, "{\"detail\":\"Сессия истекла, войдите снова\"}"); return; }
@@ -73,6 +74,11 @@ class MediaLibTests {
         });
         // Public Hub routes deliberately fail: migrated routes must never use the proxy.
         hub.createContext("/api/", ex -> json(ex, 500, "{}"));
+        hub.createContext("/api/playlists", ex -> {
+            assertEquals("hm_session=valid", ex.getRequestHeaders().getFirst("Cookie"));
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            json(ex, 200, JSON.createObjectNode().put("method", ex.getRequestMethod()).put("body", body).toString());
+        });
         hub.start();
         nd = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         nd.createContext("/rest/", MediaLibTests::subsonic);
@@ -97,7 +103,7 @@ class MediaLibTests {
         try {
             String token = HexFormat.of().formatHex(MessageDigest.getInstance("MD5")
                     .digest(("test-password" + q.get("s")).getBytes(StandardCharsets.UTF_8)));
-            if (!"username".equals(q.get("u")) || !token.equals(q.get("t"))) {
+            if (!"admin".equals(q.get("u")) || !token.equals(q.get("t"))) {
                 json(ex, 400, "{}");
                 return;
             }
@@ -121,7 +127,18 @@ class MediaLibTests {
                 ex.close();
                 return;
             }
+        if ("getPlaylists".equals(method) && "list-down".equals(CONTEXT_MODE.get())) { ex.close(); return; }
+        if ("getArtist".equals(method) && "unicode".equals(id)) {
+            json(ex, 200, """
+                    {"subsonic-response":{"status":"ok","artist":{"id":"unicode","album":[
+                    {"id":"z","name":"Straße","year":2020},{"id":"a","name":"STRASSE","year":2020},
+                    {"id":"f","name":"ﬃ","year":2020},{"id":"n","name":"ffi","year":2020}]}}}
+                    """);
+            return;
+        }
         String body = switch (method) {
+            case "getPlaylists" -> "\"playlists\":{\"playlist\":" + FIXTURE.path("playlists") + "}";
+            case "getPlaylist" -> "\"playlist\":" + ("missing".equals(id) ? "{}" : FIXTURE.path("playlist").toString());
             case "getAlbum" -> "\"album\":" + ("missing".equals(id) ? "{}" : FIXTURE.path("album").toString());
             case "getStarred2" -> "\"starred2\":" + FIXTURE.path("body");
             case "getArtist" -> "\"artist\":" + ("missing".equals(id) ? "{}" : "{\"id\":\"ar1\",\"name\":\"Кино\",\"album\":" + ALBUMS + "}");
@@ -249,5 +266,71 @@ class MediaLibTests {
                 }
             }
         } finally { CONTEXT_MODE.set("ok"); }
+    }
+
+    @Test
+    void unicodeCasefoldAndExtendedQueryValuesMatchPython() throws Exception {
+        mvc.perform(get("/api/nd/artists/unicode").cookie(SESSION)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.albums[*].id").value(org.hamcrest.Matchers.contains("f", "n", "a", "z")));
+        calls.clear();
+        mvc.perform(get("/api/nd/albums?offset=99999999999999999999&size=25.0").cookie(SESSION))
+                .andExpect(status().isOk());
+        assertEquals("99999999999999999999", calls.getFirst().get("offset"));
+        assertEquals("25", calls.getFirst().get("size"));
+        mvc.perform(get("/api/nd/albums?type=").cookie(SESSION)).andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/api/nd/albums?size=1e2").cookie(SESSION)).andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/api/nd/albums?size=0&offset=-1").cookie(SESSION)).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.detail.length()").value(2));
+    }
+
+    @Test
+    void playlistReadsMatchPythonAndPreserveDuplicateTrackPositions() throws Exception {
+        var listing = mvc.perform(get("/api/playlists").cookie(SESSION)).andExpect(status().isOk()).andReturn();
+        assertEquals(FIXTURE.path("expected_playlists"), JSON.readTree(listing.getResponse().getContentAsString()));
+        try {
+            CONTEXT_MODE.set("playlist");
+            var page = mvc.perform(get("/api/playlists/pl1").cookie(SESSION)).andExpect(status().isOk())
+                    .andExpect(header().string("X-Hub-Handler", "Java :: PlaylistController.playlist()"))
+                    .andReturn();
+            assertEquals(FIXTURE.path("expected_playlist"), JSON.readTree(page.getResponse().getContentAsString()));
+        } finally { CONTEXT_MODE.set("ok"); }
+        for (String id : List.of("missing", "error")) {
+            mvc.perform(get("/api/playlists/" + id).cookie(SESSION)).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.detail").value("Плейлист не найден"));
+        }
+        mvc.perform(get("/api/playlists/forbidden").cookie(SESSION)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/playlists/down").cookie(SESSION)).andExpect(status().isBadGateway());
+        for (String path : List.of("/api/playlists", "/api/playlists/pl1")) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).cookie(new Cookie("hm_session", "expired"))).andExpect(status().isUnauthorized());
+        }
+        try {
+            CONTEXT_MODE.set("list-down");
+            mvc.perform(get("/api/playlists").cookie(SESSION)).andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.detail").value("Внутренняя ошибка сервера"));
+        } finally { CONTEXT_MODE.set("ok"); }
+    }
+
+    @Test
+    void playlistMutationsStillGoThroughHubProxy() throws Exception {
+        for (String path : List.of("/api/playlists", "/api/playlists/pl1/add", "/api/playlists/pl1/remove")) {
+            var pending = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                    .cookie(SESSION).contentType("application/json").content("{\"name\":\"Road\"}"))
+                    .andExpect(request().asyncStarted()).andReturn();
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch(pending))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.method").value("POST"))
+                    .andExpect(jsonPath("$.body").value("{\"name\":\"Road\"}"));
+        }
+        var pending = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/playlists/pl1")
+                .cookie(SESSION)).andExpect(request().asyncStarted()).andReturn();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch(pending))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.method").value("DELETE"));
+    }
+
+    @Test
+    void internalDataBoundaryIsNotPubliclyRouted() throws Exception {
+        mvc.perform(get("/internal/library-context")).andExpect(status().isNotFound());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/internal/library-context")
+                .contentType("application/json").content("{}")).andExpect(status().isNotFound());
     }
 }

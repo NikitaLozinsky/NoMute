@@ -395,5 +395,212 @@
         "nd_artist_id": null
       }
     ]
-  }
+  },
+  "playlist": {
+    "id": "pl1",
+    "name": "Road",
+    "songCount": 3,
+    "duration": 735,
+    "entry": [
+      {
+        "id": "ndK",
+        "title": "Known",
+        "artist": "Artist",
+        "artists": [
+          {
+            "name": "Artist"
+          },
+          {
+            "name": "Guest"
+          }
+        ],
+        "album": "Album",
+        "displayAlbumArtist": "Various",
+        "duration": 245,
+        "track": 1,
+        "discNumber": 2,
+        "isrc": [
+          "ISRC",
+          "OTHER"
+        ],
+        "albumId": "al1",
+        "artistId": "ar1",
+        "coverArt": "a b",
+        "starred": "2026-10-01T10:00:00Z"
+      },
+      {
+        "id": "ndZ",
+        "title": "Only ND",
+        "artist": "Artist",
+        "starred": "2026-10-20T10:00:00Z"
+      },
+      {
+        "title": "Skip missing id"
+      },
+      {
+        "id": "ndK",
+        "title": "Known",
+        "artist": "Artist",
+        "artists": [
+          {
+            "name": "Artist"
+          },
+          {
+            "name": "Guest"
+          }
+        ],
+        "album": "Album",
+        "displayAlbumArtist": "Various",
+        "duration": 245,
+        "track": 1,
+        "discNumber": 2,
+        "isrc": [
+          "ISRC",
+          "OTHER"
+        ],
+        "albumId": "al1",
+        "artistId": "ar1",
+        "coverArt": "a b",
+        "starred": "2026-10-01T10:00:00Z"
+      }
+    ]
+  },
+  "expected_playlist": {
+    "id": "pl1",
+    "name": "Road",
+    "song_count": 3,
+    "duration_s": 735,
+    "cover_art": null,
+    "tracks": [
+      {
+        "ref": "dz:100",
+        "source": "dz",
+        "id": "100",
+        "title": "Known",
+        "artist": "Artist",
+        "artists": [
+          "Artist",
+          "Guest"
+        ],
+        "artist_ref": null,
+        "album_ref": null,
+        "album_title": "Album",
+        "album_artist": "Various",
+        "duration_s": 245,
+        "track_no": 1,
+        "disc_no": 2,
+        "isrc": "ISRC",
+        "explicit": true,
+        "release_date": null,
+        "cover_url": "/api/nd/cover/a%20b?size=1000",
+        "cover_small_url": "/api/nd/cover/a%20b?size=300",
+        "preview_url": null,
+        "rank": null,
+        "owned": true,
+        "library_track_id": 1,
+        "nd_song_id": "ndK",
+        "downloading": false,
+        "star_pending": false,
+        "nd_album_id": "al1",
+        "nd_artist_id": "ar1"
+      },
+      {
+        "ref": "nd:ndZ",
+        "source": "nd",
+        "id": "ndZ",
+        "title": "Only ND",
+        "artist": "Artist",
+        "artists": [
+          "Artist"
+        ],
+        "artist_ref": null,
+        "album_ref": null,
+        "album_title": null,
+        "album_artist": null,
+        "duration_s": null,
+        "track_no": null,
+        "disc_no": null,
+        "isrc": null,
+        "explicit": null,
+        "release_date": null,
+        "cover_url": null,
+        "cover_small_url": null,
+        "preview_url": null,
+        "rank": null,
+        "owned": true,
+        "library_track_id": null,
+        "nd_song_id": "ndZ",
+        "downloading": false,
+        "star_pending": false,
+        "nd_album_id": null,
+        "nd_artist_id": null
+      },
+      {
+        "ref": "dz:100",
+        "source": "dz",
+        "id": "100",
+        "title": "Known",
+        "artist": "Artist",
+        "artists": [
+          "Artist",
+          "Guest"
+        ],
+        "artist_ref": null,
+        "album_ref": null,
+        "album_title": "Album",
+        "album_artist": "Various",
+        "duration_s": 245,
+        "track_no": 1,
+        "disc_no": 2,
+        "isrc": "ISRC",
+        "explicit": true,
+        "release_date": null,
+        "cover_url": "/api/nd/cover/a%20b?size=1000",
+        "cover_small_url": "/api/nd/cover/a%20b?size=300",
+        "preview_url": null,
+        "rank": null,
+        "owned": true,
+        "library_track_id": 1,
+        "nd_song_id": "ndK",
+        "downloading": false,
+        "star_pending": false,
+        "nd_album_id": "al1",
+        "nd_artist_id": "ar1"
+      }
+    ]
+  },
+  "playlists": [
+    {
+      "id": "pl1",
+      "name": "Road",
+      "owner": "admin",
+      "songCount": 3,
+      "duration": 735
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "owner": "other"
+    },
+    {
+      "id": "legacy",
+      "name": "Legacy"
+    }
+  ],
+  "expected_playlists": [
+    {
+      "id": "pl1",
+      "name": "Road",
+      "song_count": 3,
+      "duration_s": 735,
+      "cover_art": null
+    },
+    {
+      "id": "legacy",
+      "name": "Legacy",
+      "song_count": 0,
+      "duration_s": 0,
+      "cover_art": null
+    }
+  ]
 }
