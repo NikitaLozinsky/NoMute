@@ -2,6 +2,8 @@ package ru.nomute.server.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import ru.nomute.server.config.NoMuteProperties;
@@ -20,6 +22,8 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Locale;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +43,7 @@ public class NavidromeSubsonicClient {
 
     private final NoMuteProperties props;
     private final ObjectMapper mapper;
+    private final JsonNode casefoldExceptions;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(10))
@@ -47,6 +52,12 @@ public class NavidromeSubsonicClient {
     public NavidromeSubsonicClient(NoMuteProperties props, ObjectMapper mapper) {
         this.props = props;
         this.mapper = mapper;
+        // Unicode full folding differs from lowercasing (expansions, Cherokee, ligatures).
+        try (var in = getClass().getResourceAsStream("/subsonic-casefold.json")) {
+            this.casefoldExceptions = mapper.readTree(in);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Cannot load Unicode case folding", ex);
+        }
     }
 
     public List<NdArtistOut> getArtists(UserCredentials user) {
@@ -60,20 +71,112 @@ public class NavidromeSubsonicClient {
             JsonNode items = group.path("artist");
             if (!items.isArray()) continue;
             for (JsonNode artist : items) {
-                String id = artist.path("id").asText("");
-                if (id.isEmpty()) continue;
-                String name = artist.path("name").asText("");
-                int albumCount = artist.path("albumCount").asInt(0);
-                String coverArt = artist.path("coverArt").asText("");
-                String coverUrl = coverArt.isEmpty() ? null : coverUrl(coverArt, SMALL_COVER);
-                boolean starred = isTruthyStarred(artist.get("starred"));
-                artists.add(new NdArtistOut(id, name, albumCount, coverUrl, starred));
+                if (!artist.path("id").asText("").isEmpty()) artists.add(artistOut(artist));
             }
         }
         return artists;
     }
 
-    JsonNode call(UserCredentials user, String endpoint, Map<String, String> params) {
+    public List<ObjectNode> getAlbums(UserCredentials user, String type, int size, Number offset) {
+        return albums(call(user, "getAlbumList2", Map.of("type", type, "size", "" + size, "offset", "" + offset))
+                .path("albumList2").path("album"));
+    }
+
+    public ObjectNode getArtist(UserCredentials user, String id) {
+        JsonNode artist = call(user, "getArtist", Map.of("id", id)).path("artist");
+        if (artist.path("id").asText("").isEmpty()) {
+            throw new HubApiException(HttpStatus.NOT_FOUND, "Исполнитель не найден");
+        }
+        List<JsonNode> sorted = new ArrayList<>();
+        artist.path("album").forEach(sorted::add);
+        sorted.sort(Comparator.<JsonNode, Boolean>comparing(x -> x.path("year").asInt() == 0)
+                .thenComparing(Comparator.comparingInt((JsonNode x) -> x.path("year").asInt()).reversed())
+                .thenComparing(x -> casefold(albumTitle(x)))
+                .thenComparing(x -> x.path("id").asText("")));
+        ObjectNode out = mapper.createObjectNode();
+        out.set("artist", mapper.valueToTree(artistOut(artist)));
+        out.set("albums", mapper.valueToTree(sorted.stream().map(this::albumOut).toList()));
+        return out;
+    }
+
+    public ObjectNode getHome(UserCredentials user) {
+        ObjectNode out = mapper.createObjectNode();
+        for (String type : List.of("recent", "frequent", "newest", "starred")) {
+            out.set(type, mapper.valueToTree(getAlbums(user, type, 15, 0)));
+        }
+        var radio = new ArrayList<>(getArtists(user));
+        radio.sort(Comparator.comparing(NdArtistOut::starred).reversed()
+                .thenComparing(Comparator.comparingInt(NdArtistOut::album_count).reversed())
+                .thenComparing(x -> casefold(x.name())));
+        out.set("radio", mapper.valueToTree(radio.stream().limit(30).toList()));
+        return out;
+    }
+
+    public ResponseEntity<byte[]> getCover(UserCredentials user, String id, Integer size) {
+        var params = new LinkedHashMap<String, String>();
+        params.put("id", id);
+        if (size != null) params.put("size", size.toString());
+        HttpResponse<byte[]> response;
+        try {
+            response = httpClient.send(request(user, "getCoverArt", params), HttpResponse.BodyHandlers.ofByteArray());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Запрос к Navidrome прерван");
+        } catch (IOException ex) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Navidrome не отвечает");
+        }
+        String kind = response.headers().firstValue("content-type").orElse("");
+        if (response.statusCode() != 200 || !kind.startsWith("image/")) {
+            throw new HubApiException(HttpStatus.NOT_FOUND, "Нет обложки");
+        }
+        return ResponseEntity.ok().header("Content-Type", kind)
+                .header("Cache-Control", "private, max-age=86400").body(response.body());
+    }
+
+    private List<ObjectNode> albums(JsonNode items) {
+        List<ObjectNode> out = new ArrayList<>();
+        items.forEach(a -> out.add(albumOut(a)));
+        return out;
+    }
+
+    ObjectNode albumOut(JsonNode a) {
+        ObjectNode out = mapper.createObjectNode();
+        out.put("id", a.path("id").asText());
+        out.put("title", albumTitle(a));
+        out.put("artist", a.path("artist").asText(""));
+        out.set("artist_id", a.path("artistId").isMissingNode() ? mapper.nullNode() : a.get("artistId"));
+        if (a.path("year").asInt() == 0) out.putNull("year");
+        else out.put("year", a.path("year").asInt());
+        out.put("song_count", a.path("songCount").asInt());
+        out.put("duration_s", a.path("duration").asInt());
+        String cover = a.path("coverArt").asText("");
+        out.put("cover_url", cover.isEmpty() ? null : coverUrl(cover, SMALL_COVER));
+        out.put("starred", isTruthyStarred(a.get("starred")));
+        out.putNull("tracks");
+        return out;
+    }
+
+    private NdArtistOut artistOut(JsonNode a) {
+        String cover = a.path("coverArt").asText("");
+        return new NdArtistOut(a.path("id").asText(), a.path("name").asText(""), a.path("albumCount").asInt(),
+                cover.isEmpty() ? null : coverUrl(cover, SMALL_COVER), isTruthyStarred(a.get("starred")));
+    }
+
+    private static String albumTitle(JsonNode a) {
+        String name = a.path("name").asText("");
+        return name.isEmpty() ? a.path("title").asText("") : name;
+    }
+
+    private String casefold(String value) {
+        StringBuilder out = new StringBuilder();
+        value.codePoints().forEach(cp -> {
+            String ch = new String(Character.toChars(cp));
+            out.append(casefoldExceptions.path(ch).asText(ch.toLowerCase(Locale.ROOT)));
+        });
+        return out.toString();
+    }
+
+    private HttpRequest request(UserCredentials user, String endpoint, Map<String, String> params) {
         Map<String, String> query = new LinkedHashMap<>();
         String salt = randomHex(8);
         query.put("u", user.username());
@@ -82,31 +185,18 @@ public class NavidromeSubsonicClient {
         query.put("v", API_VERSION);
         query.put("c", CLIENT_NAME);
         query.put("f", "json");
-        if (params != null) {
-            params.forEach((k, v) -> {
-                if (v != null) query.put(k, v);
-            });
-        }
-
-        StringBuilder url = new StringBuilder(trimSlash(props.navidromeUrl()))
-                .append("/rest/")
-                .append(endpoint)
-                .append('?');
-        boolean first = true;
+        query.putAll(params);
+        StringBuilder url = new StringBuilder(trimSlash(props.navidromeUrl())).append("/rest/").append(endpoint).append('?');
         for (var entry : query.entrySet()) {
-            if (!first) url.append('&');
-            first = false;
-            url.append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8))
-                    .append('=')
+            if (url.charAt(url.length() - 1) != '?') url.append('&');
+            url.append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8)).append('=')
                     .append(URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8));
         }
+        return HttpRequest.newBuilder(URI.create(url.toString())).timeout(Duration.ofSeconds(30)).GET().build();
+    }
 
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url.toString()))
-                .timeout(Duration.ofSeconds(30))
-                .header("Accept", "application/json")
-                .GET()
-                .build();
-
+    JsonNode call(UserCredentials user, String endpoint, Map<String, String> params) {
+        HttpRequest req = request(user, endpoint, params);
         HttpResponse<String> response;
         try {
             response = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -137,9 +227,6 @@ public class NavidromeSubsonicClient {
             }
             if (code == 50) {
                 throw new HubApiException(HttpStatus.FORBIDDEN, "Нет прав на это в библиотеке");
-            }
-            if (code == 40 || code == 41) {
-                throw new HubApiException(HttpStatus.UNAUTHORIZED, "Сессия истекла, войдите снова");
             }
             throw new HubApiException(HttpStatus.BAD_GATEWAY, "Navidrome: " + msg);
         }
