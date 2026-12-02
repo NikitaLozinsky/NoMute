@@ -274,3 +274,132 @@ async def test_library_needs_a_session(hub_env):
     async with app.router.lifespan_context(app):
         async with app_client(app, login=None) as client:
             assert (await client.get("/api/nd/home")).status_code == 401
+
+
+@pytest.fixture
+def java_medialib_contract():
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "backend-java/src/test/resources/medialib/liked.json"
+    return json.loads(path.read_text())
+
+
+async def test_java_liked_fixture_matches_python_projection(env, monkeypatch, java_medialib_contract):
+    """Shared golden response protects the Java projection against changes to the standalone Hub contract."""
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from app import favorites
+    from app.api import medialib
+    from app.catalog.cache import cache_set
+    from app.db import session_scope
+    from app.models import Import, ImportCollection, ImportItem, Track
+
+    fixture = java_medialib_contract
+    states = [SimpleNamespace(**{**st, "since": datetime.fromisoformat(st["since"]) if st["since"] else None})
+              for st in fixture["context"]["states"]]
+
+    async def snapshot(*_args):
+        return dict(enumerate(states))
+
+    async def nd_call(*_args, **_kwargs):
+        return fixture["body"]
+
+    monkeypatch.setattr(favorites, "snapshot", snapshot)
+    monkeypatch.setattr(medialib, "nd_call", nd_call)
+    async with session_scope() as s:
+        t = await s.get(Track, 1)
+        t.explicit = True
+        imp = Import(user_id=1, source="yandex", method="profile", status="done")
+        s.add(imp)
+        await s.flush()
+        coll = ImportCollection(import_id=imp.id, kind="likes", external_id="likes", title="Likes")
+        s.add(coll)
+        await s.flush()
+        for item in fixture["context"]["pending"]:
+            s.add(ImportItem(import_id=imp.id, collection_id=coll.id, external_id=item["ref"], ref=item["ref"],
+                             status="waiting", raw_json=item["data"]))
+    for key, value in fixture["context"]["cached"].items():
+        await cache_set(key, value, 3600)
+    from app.security import internal_auth_key
+
+    context = await env["client"].post("/internal/library-context",
+                                      json={"song_ids": ["ndK", "ndZ"], "include_likes": True},
+                                      headers={"X-NoMute-Internal-Key": internal_auth_key()})
+    assert context.status_code == 200, context.text
+    assert context.json() == fixture["context"]
+    response = await env["client"].get("/api/nd/liked")
+    assert response.status_code == 200, response.text
+    assert response.json() == fixture["expected"]
+
+    async def nd_album(*_args, **_kwargs):
+        return fixture["album"]
+
+    monkeypatch.setattr(medialib, "nd_call", nd_album)
+    album = await env["client"].get("/api/nd/albums/al1")
+    assert album.status_code == 200, album.text
+    assert album.json() == fixture["expected_album"]
+
+
+async def test_internal_library_context_requires_both_key_and_session(env):
+    from app.security import internal_auth_key
+
+    c = env["client"]
+    body = {"song_ids": ["ndK", "ndZ"], "include_likes": True}
+    assert (await c.post("/internal/library-context", json=body)).status_code == 403
+    assert (await c.post("/internal/library-context", json=body,
+                         headers={"X-NoMute-Internal-Key": "wrong"})).status_code == 403
+    headers = {"X-NoMute-Internal-Key": internal_auth_key()}
+    cookies = httpx.Cookies(c.cookies)
+    c.cookies.clear()
+    try:
+        assert (await c.post("/internal/library-context", json=body, headers=headers)).status_code == 401
+    finally:
+        c.cookies.update(cookies)
+    r = await c.post("/internal/library-context", json=body, headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert r.json() == {"tracks": {"ndK": {"id": 1, "deezer_track_id": "100", "explicit": None}},
+                        "states": [], "pending": [], "cached": {}}
+    assert (await c.post("/internal/library-context", json={"song_ids": [None]}, headers=headers)).status_code == 422
+
+
+async def test_internal_context_batches_tracks_and_reads_fresh_user_scoped_decisions(env):
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models import Import, ImportCollection, ImportItem, User
+    from app.security import internal_auth_key
+
+    c = env["client"]
+    async with session_scope() as s:
+        user = (await s.scalars(select(User).where(User.nd_username == "admin"))).one()
+        other = User(nd_username="other", nd_password_enc="unused")
+        s.add(other)
+        await s.flush()
+        for uid, ref in ((user.id, "dz:998"), (other.id, "dz:997")):
+            imp = Import(user_id=uid, source="yandex", method="profile", status="done")
+            s.add(imp)
+            await s.flush()
+            coll = ImportCollection(import_id=imp.id, kind="likes", external_id="likes", title="Likes")
+            s.add(coll)
+            await s.flush()
+            s.add(ImportItem(import_id=imp.id, collection_id=coll.id, external_id=ref, ref=ref,
+                             status="waiting", raw_json={"title": "Imported"}))
+    headers = {"X-NoMute-Internal-Key": internal_auth_key()}
+    payload = {"song_ids": [f"missing-{i}" for i in range(501)] + ["ndK"], "include_likes": True,
+               "user_id": other.id}  # The session is authoritative, even if a caller supplies a different id.
+    first = await c.post("/internal/library-context", json=payload, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.json()["tracks"]["ndK"]["deezer_track_id"] == "100"
+    assert first.json()["pending"] == [{"ref": "dz:998", "data": {"title": "Imported"}}]
+    assert (await c.post("/api/star", json={"targets": [{"ref": "dz:100"}], "unstar": True})).status_code == 200
+    second = (await c.post("/internal/library-context", json=payload, headers=headers)).json()
+    assert len(second["states"]) == 1
+    assert second["states"][0]["liked"] is False
+    assert set(second["states"][0]["aliases"]) == {"ref:dz:100", "nd:ndK"}
+    payload["include_likes"] = False
+    lean = (await c.post("/internal/library-context", json=payload, headers=headers)).json()
+    assert lean["tracks"] == second["tracks"]
+    assert (lean["states"], lean["pending"], lean["cached"]) == ([], [], {})

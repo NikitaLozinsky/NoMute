@@ -31,6 +31,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class MediaLibTests {
+    static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+    static final com.fasterxml.jackson.databind.JsonNode FIXTURE;
+    static {
+        try (var in = MediaLibTests.class.getResourceAsStream("/medialib/liked.json")) {
+            FIXTURE = JSON.readTree(in);
+        } catch (IOException ex) { throw new ExceptionInInitializerError(ex); }
+    }
+    static final java.util.concurrent.atomic.AtomicReference<String> CONTEXT_MODE = new java.util.concurrent.atomic.AtomicReference<>("ok");
     static HttpServer hub;
     static HttpServer nd;
     static final List<Map<String, String>> calls = new CopyOnWriteArrayList<>();
@@ -51,6 +59,17 @@ class MediaLibTests {
             } else {
                 json(ex, 200, "{\"id\":1,\"username\":\"username\",\"password\":\"test-password\",\"is_admin\":false}");
             }
+        });
+        hub.createContext("/internal/library-context", ex -> {
+            assertEquals("test-internal-key", ex.getRequestHeaders().getFirst("X-NoMute-Internal-Key"));
+            assertEquals("hm_session=valid", ex.getRequestHeaders().getFirst("Cookie"));
+            assertEquals("POST", ex.getRequestMethod());
+            var payload = JSON.readTree(ex.getRequestBody());
+            assertEquals(JSON.readTree("[\"ndK\",\"ndZ\"]"), payload.path("song_ids"));
+            String mode = CONTEXT_MODE.get();
+            if ("down".equals(mode)) { ex.close(); return; }
+            if ("expired".equals(mode)) { json(ex, 401, "{\"detail\":\"Сессия истекла, войдите снова\"}"); return; }
+            json(ex, 200, "bad".equals(mode) ? "{}" : FIXTURE.path("context").toString());
         });
         // Public Hub routes deliberately fail: migrated routes must never use the proxy.
         hub.createContext("/api/", ex -> json(ex, 500, "{}"));
@@ -85,6 +104,8 @@ class MediaLibTests {
         } catch (Exception e) { throw new IOException(e); }
         String id = q.get("id");
         if ("down".equals(id)) { ex.close(); return; }
+        if ("http-error".equals(id)) { json(ex, 503, "{}"); return; }
+        if ("empty-json".equals(id)) { json(ex, 200, ""); return; }
         if ("bad-json".equals(id)) { json(ex, 200, "broken"); return; }
         if ("error".equals(id) || "auth-error".equals(id) || "forbidden".equals(id)) {
             int code = "error".equals(id) ? 70 : "forbidden".equals(id) ? 50 : 40;
@@ -101,6 +122,8 @@ class MediaLibTests {
                 return;
             }
         String body = switch (method) {
+            case "getAlbum" -> "\"album\":" + ("missing".equals(id) ? "{}" : FIXTURE.path("album").toString());
+            case "getStarred2" -> "\"starred2\":" + FIXTURE.path("body");
             case "getArtist" -> "\"artist\":" + ("missing".equals(id) ? "{}" : "{\"id\":\"ar1\",\"name\":\"Кино\",\"album\":" + ALBUMS + "}");
             case "getAlbumList2" -> "\"albumList2\":{\"album\":" + ALBUMS + "}";
             case "getArtists" -> "\"artists\":{\"index\":[{\"artist\":[{\"id\":\"ar2\",\"name\":\"Other\",\"albumCount\":99},{\"id\":\"ar1\",\"name\":\"Кино\",\"starred\":\"date\"}]}]}";
@@ -123,7 +146,7 @@ class MediaLibTests {
 
     @Test
     void sessionRequiredForEveryRoute() throws Exception {
-        for (String path : List.of("/artists/ar1", "/albums", "/home", "/cover/al1")) {
+        for (String path : List.of("/artists/ar1", "/albums", "/home", "/cover/al1", "/albums/al1", "/liked")) {
             mvc.perform(get("/api/nd" + path)).andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.detail").value("Требуется вход"));
             mvc.perform(get("/api/nd" + path).cookie(new Cookie("hm_session", "expired")))
@@ -144,7 +167,9 @@ class MediaLibTests {
         mvc.perform(get("/api/nd/artists/auth-error").cookie(SESSION))
                 .andExpect(status().isBadGateway()).andExpect(jsonPath("$.detail").value("Navidrome: failed"));
         mvc.perform(get("/api/nd/artists/forbidden").cookie(SESSION)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/nd/artists/bad-json").cookie(SESSION)).andExpect(status().isBadGateway());
+        for (String id : List.of("bad-json", "empty-json", "http-error")) {
+            mvc.perform(get("/api/nd/artists/" + id).cookie(SESSION)).andExpect(status().isBadGateway());
+        }
     }
 
     @Test
@@ -197,5 +222,32 @@ class MediaLibTests {
                 .andExpect(jsonPath("$.detail").value("Нет обложки"));
         mvc.perform(get("/api/nd/cover/down").cookie(SESSION)).andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.detail").value("Navidrome не отвечает"));
+    }
+
+    @Test
+    void albumsAndLikedMatchStandalonePythonGoldenResponses() throws Exception {
+        for (var pair : Map.of("/albums/al1", "expected_album", "/liked", "expected").entrySet()) {
+            var result = mvc.perform(get("/api/nd" + pair.getKey()).cookie(SESSION))
+                    .andExpect(status().isOk()).andReturn();
+            assertEquals(FIXTURE.path(pair.getValue()), JSON.readTree(result.getResponse().getContentAsString()));
+        }
+        mvc.perform(get("/api/nd/albums/missing").cookie(SESSION)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Альбом не найден"));
+        mvc.perform(get("/api/nd/albums/error").cookie(SESSION)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Не найдено в библиотеке"));
+    }
+
+    @Test
+    void contextFailuresDoNotReturnPartialOrStaleLibraryData() throws Exception {
+        try {
+            for (String mode : List.of("down", "bad", "expired")) {
+                CONTEXT_MODE.set(mode);
+                for (String path : List.of("/albums/al1", "/liked")) {
+                    mvc.perform(get("/api/nd" + path).cookie(SESSION))
+                            .andExpect(status().is("expired".equals(mode) ? 401 : 502))
+                            .andExpect(jsonPath("$.detail").isString());
+                }
+            }
+        } finally { CONTEXT_MODE.set("ok"); }
     }
 }

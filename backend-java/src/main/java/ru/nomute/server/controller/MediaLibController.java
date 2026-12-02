@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ru.nomute.server.model.ServerModels.NdArtistOut;
 import ru.nomute.server.service.HubSessionService;
+import ru.nomute.server.service.MediaLibraryService;
 import ru.nomute.server.service.NavidromeSubsonicClient;
 
 import java.util.List;
@@ -27,10 +28,12 @@ import java.util.List;
 public class MediaLibController {
 
     private final HubSessionService sessionService;
+    private final MediaLibraryService library;
     private final NavidromeSubsonicClient navidrome;
 
-    public MediaLibController(HubSessionService sessionService, NavidromeSubsonicClient navidrome) {
+    public MediaLibController(HubSessionService sessionService, NavidromeSubsonicClient navidrome, MediaLibraryService library) {
         this.sessionService = sessionService;
+        this.library = library;
         this.navidrome = navidrome;
     }
 
@@ -60,6 +63,16 @@ public class MediaLibController {
             throw new HubApiException(HttpStatus.UNPROCESSABLE_ENTITY, "type: one of " + String.join(", ", ALBUM_LISTS));
         }
         return navidrome.getAlbums(user, type, size.intValueExact(), offset);
+    }
+
+    @GetMapping("/albums/{id}")
+    public ObjectNode album(@PathVariable String id, HttpServletRequest request) {
+        return library.album(request, id);
+    }
+
+    @GetMapping("/liked")
+    public ObjectNode liked(HttpServletRequest request) {
+        return library.liked(request);
     }
 
     @GetMapping("/home")

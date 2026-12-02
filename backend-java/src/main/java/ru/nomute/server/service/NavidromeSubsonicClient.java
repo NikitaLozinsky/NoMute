@@ -156,7 +156,7 @@ public class NavidromeSubsonicClient {
         return out;
     }
 
-    private NdArtistOut artistOut(JsonNode a) {
+    NdArtistOut artistOut(JsonNode a) {
         String cover = a.path("coverArt").asText("");
         return new NdArtistOut(a.path("id").asText(), a.path("name").asText(""), a.path("albumCount").asInt(),
                 cover.isEmpty() ? null : coverUrl(cover, SMALL_COVER), isTruthyStarred(a.get("starred")));
@@ -208,12 +208,14 @@ public class NavidromeSubsonicClient {
         }
 
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Navidrome вернул HTTP " + response.statusCode());
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Navidrome не отвечает");
         }
 
         JsonNode body;
         try {
-            body = mapper.readTree(response.body()).path("subsonic-response");
+            JsonNode parsed = mapper.readTree(response.body());
+            if (parsed == null || !parsed.isObject()) throw new IOException("Expected Subsonic object");
+            body = parsed.path("subsonic-response");
         } catch (IOException ex) {
             throw new HubApiException(HttpStatus.BAD_GATEWAY, "Navidrome вернул некорректный ответ");
         }

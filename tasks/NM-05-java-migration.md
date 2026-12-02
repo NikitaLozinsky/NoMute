@@ -17,6 +17,12 @@
 
 Проверки этапа: `cd backend-java && ./mvnw test` — 28 тестов; `uv run --project hub --no-sync pytest hub/tests/test_medialib.py hub/tests/test_accounts.py -q` — 49 тестов; проверки публикации — 15 Python-тестов и 7 Node-тестов, без пропусков.
 
-**Следующий шаг.** Перенос остальных чистых Subsonic-маршрутов чтения (`GET /api/nd/artists/{id}`, `GET /api/nd/albums`, `GET /api/nd/home`, `GET /api/nd/cover/{id}`), а затем маршрутов альбомов с привязкой к трекам/избранному (`albums/{id}`, `liked`) и фоновых задач.
+**Четвёртый перенос (альбомы и избранное).** Java обслуживает `GET /api/nd/albums/{id}` и `/api/nd/liked` через `MediaLibraryService`: сопоставляет ND-треки с Hub/Deezer ref, сохраняет полный `NdSongOut`, объединяет собственные решения и ожидающие импорты, устраняет дубликаты по алиасам, применяет отменённые лайки и сортирует по дате. Навигация/чтение не запускают скачивание или запросы каталогов.
+
+Hub остаётся единственным владельцем сессий и БД: защищённый `POST /internal/library-context` возвращает только метаданные треков, актуальный `favorites.snapshot`, ожидающие импорты текущего пользователя и сохранённый кэш. Java не открывает SQLite и не хранит копию данных. Ключ и сессия обязательны, выбор пользователя по cookie, ответ `no-store`, SQL-чтение пакетами по 500. При сбое этой границы Java возвращает ошибку, а не частичное/устаревшее избранное. Бизнес-логика разрешения журнала событий (`favorites.snapshot`) пока остаётся в Hub и должна мигрировать вместе с записью избранного.
+
+Контрактный эталон `backend-java/src/test/resources/medialib/liked.json` проверяется целиком и Python, и Java (альбом и сложное избранное). Проверки этапа: `cd backend-java && ./mvnw test` — 30 тестов; `uv run --project hub --no-sync pytest hub/tests/test_medialib.py hub/tests/test_accounts.py hub/tests/test_favorites.py -q` — 102 теста, без пропусков. `ruff check` затронутых Python-файлов проходит.
+
+**Следующий шаг.** Чтение плейлистов с повторным использованием обогащения треков; затем запись плейлистов и перенос владельца данных избранного/сессий. Поиск, импорт и фоновые задачи продолжают работать через `HubProxyController`.
 
 **Где смотреть.** [NM-03](NM-03-api-contract.md), [SpaController](../backend-java/src/main/java/ru/nomute/server/controller/SpaController.java), [MediaLibController](../backend-java/src/main/java/ru/nomute/server/controller/MediaLibController.java), [HubSessionService](../backend-java/src/main/java/ru/nomute/server/service/HubSessionService.java), [NavidromeSubsonicClient](../backend-java/src/main/java/ru/nomute/server/service/NavidromeSubsonicClient.java), [internal.py](../hub/app/api/internal.py), [системный API Hub](../hub/app/api/system.py), [сессии Hub](../hub/app/auth.py).
