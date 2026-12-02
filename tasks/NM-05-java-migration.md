@@ -8,6 +8,11 @@
 
 **Первый перенос.** Java обслуживает резервный `POST /share-target` для PWA без обращения в Hub. Выбрали его раньше библиотеки, так как он использует только наличие сессионной cookie для выбора адреса перенаправления. Если убрать обработчик из `SpaController`, запрос снова попадёт в прокси и в существующий обработчик Hub.
 
-**Следующий маршрут.** `GET /api/nd/artists` после подготовки авторизации и доступа к Navidrome. Этот маршрут читает список исполнителей от имени пользователя, а контракты альбомов, избранного и фоновых задач можно переносить отдельными шагами.
+**Второй перенос (авторизация и `GET /api/nd/artists`).** Выполнено:
+- Добавлен защищённый внутренний эндпоинт Hub `GET /internal/session` (ключ `X-NoMute-Internal-Key`, деривированный HMAC-SHA256 от `HUB_SECRET_KEY` или `NOMUTE_INTERNAL_SECRET`; закрыт от внешнего трафика в `HubProxyController` и `SpaController`). Базой сессий по-прежнему управляет один сервис (Hub).
+- Реализованы `HubSessionService`, `NavidromeSubsonicClient`, `ApiExceptionHandler` (`{"detail": "..."}`) и `MediaLibController` с `GET /api/nd/artists`, обращающийся напрямую к Navidrome по Subsonic API от имени текущего пользователя.
+- Прокинут секрет в `scripts/nomute-java.sh` и `deploy/compose.yml`; добавлены тесты в `ServerApplicationTests` и `hub/tests/test_accounts.py`.
 
-**Где смотреть.** [NM-03](NM-03-api-contract.md), [SpaController](../backend-java/src/main/java/ru/nomute/server/controller/SpaController.java), [системный API Hub](../hub/app/api/system.py), [сессии Hub](../hub/app/auth.py).
+**Следующий шаг.** Перенос остальных чистых Subsonic-маршрутов чтения (`GET /api/nd/artists/{id}`, `GET /api/nd/albums`, `GET /api/nd/home`, `GET /api/nd/cover/{id}`), а затем маршрутов альбомов с привязкой к трекам/избранному (`albums/{id}`, `liked`) и фоновых задач.
+
+**Где смотреть.** [NM-03](NM-03-api-contract.md), [SpaController](../backend-java/src/main/java/ru/nomute/server/controller/SpaController.java), [MediaLibController](../backend-java/src/main/java/ru/nomute/server/controller/MediaLibController.java), [HubSessionService](../backend-java/src/main/java/ru/nomute/server/service/HubSessionService.java), [NavidromeSubsonicClient](../backend-java/src/main/java/ru/nomute/server/service/NavidromeSubsonicClient.java), [internal.py](../hub/app/api/internal.py), [системный API Hub](../hub/app/api/system.py), [сессии Hub](../hub/app/auth.py).

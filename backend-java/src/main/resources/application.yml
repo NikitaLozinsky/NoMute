@@ -24,3 +24,5 @@ nomute:
   data-dir: ${NOMUTE_JAVA_DATA_DIR:../.local/java-server}
   music-root: ${MUSIC_ROOT:../.local/music}
   node-name: ${NOMUTE_NODE_NAME:NoMute PC Server}
+  hub-secret-key: ${HUB_SECRET_KEY:}
+  internal-secret: ${NOMUTE_INTERNAL_SECRET:}

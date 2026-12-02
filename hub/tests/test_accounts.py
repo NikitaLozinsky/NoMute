@@ -677,3 +677,32 @@ def test_migration_carries_past_spending(tmp_path):
     assert con.execute("SELECT google_sub, last_seen_at FROM users").fetchone() == (None, None)
     con.close()
     command.downgrade(cfg, "5e0a9d1c7b42")
+
+
+async def test_internal_session_requires_key_and_resolves_credentials(env, monkeypatch):
+    from app.security import internal_auth_key
+
+    headers = {"X-NoMute-Internal-Key": internal_auth_key()}
+    # Missing or wrong internal key is rejected even for an authenticated admin client
+    assert (await env["admin"].get("/internal/session")).status_code == 403
+    assert (await env["admin"].get("/internal/session", headers={"X-NoMute-Internal-Key": "wrong"})).status_code == 403
+
+    # Valid internal key without a session cookie returns 401
+    async with env["client"]() as anon:
+        r = await anon.get("/internal/session", headers=headers)
+        assert r.status_code == 401 and r.json()["detail"] == "Требуется вход"
+
+    # Valid internal key + authenticated session returns Navidrome credentials without caching
+    r = await env["admin"].get("/internal/session", headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.headers.get("cache-control") == "no-store"
+    assert r.json() == {"id": 1, "username": "admin", "password": "adminpw", "is_admin": True}
+
+    # Explicit NOMUTE_INTERNAL_SECRET overrides derived key
+    monkeypatch.setenv("NOMUTE_INTERNAL_SECRET", "override-secret")
+    from app import config
+
+    config.get_settings.cache_clear()
+    assert (await env["admin"].get("/internal/session", headers=headers)).status_code == 403
+    assert (await env["admin"].get("/internal/session", headers={"X-NoMute-Internal-Key": "override-secret"})).status_code == 200
+

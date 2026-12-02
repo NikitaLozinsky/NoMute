@@ -47,12 +47,12 @@ public class SpaController {
             "/favicon.ico",
             "/assets/**",
             "/icons/**",
-            "/{p:^(?!api$|app$|healthz$|share-target$)[^\\.]*$}",
-            "/{p:^(?!api$|app$|assets$|icons$)[^\\.]+}/**"
+            "/{p:^(?!api$|app$|healthz$|share-target$|internal$)[^\\.]*$}",
+            "/{p:^(?!api$|app$|assets$|icons$|internal$)[^\\.]+}/**"
     })
     public ResponseEntity<Resource> serveStaticOrSpa(HttpServletRequest request) {
         String uri = request.getRequestURI();
-        if (uri.startsWith("/api/") || uri.startsWith("/app/") || "/healthz".equals(uri)) {
+        if (uri.startsWith("/api/") || uri.startsWith("/app/") || uri.startsWith("/internal/") || "/healthz".equals(uri)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
 

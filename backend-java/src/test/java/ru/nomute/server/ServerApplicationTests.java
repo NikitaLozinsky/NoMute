@@ -24,13 +24,23 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import jakarta.servlet.http.Cookie;
+import java.io.ByteArrayInputStream;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.io.ByteArrayInputStream;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThan;
@@ -49,12 +59,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ServerApplicationTests {
 
+    private static final String TEST_HUB_SECRET = "test-hub-secret-for-java";
     private static Path tempDataDir;
     private static Path tempStaticDir;
     private static HttpServer mockSidecar;
+    private static HttpServer mockNavidrome;
     private static final HttpClient CLIENT = HttpClient.newHttpClient();
     private static final CountDownLatch CLOSE_EVENT_STREAM = new CountDownLatch(1);
     private static final CountDownLatch CLIENT_ABORT_OBSERVED = new CountDownLatch(1);
+    private static final AtomicInteger INTERNAL_SESSION_CALLS = new AtomicInteger();
+    private static final AtomicReference<String> NAVIDROME_MODE = new AtomicReference<>("ok");
     private static volatile boolean clientAbortErrored;
 
     @DynamicPropertySource
@@ -134,14 +148,75 @@ class ServerApplicationTests {
             );
             respondJson(ex, 200, json);
         });
+        mockSidecar.createContext("/internal/session", ex -> {
+            INTERNAL_SESSION_CALLS.incrementAndGet();
+            String expectedKey = hmacHex(TEST_HUB_SECRET, "nomute-internal-auth-v1");
+            String providedKey = ex.getRequestHeaders().getFirst("X-NoMute-Internal-Key");
+            if (!expectedKey.equals(providedKey)) {
+                respondJson(ex, 403, "{\"detail\":\"Forbidden\"}");
+                return;
+            }
+            String cookie = ex.getRequestHeaders().getFirst("Cookie");
+            if ("hm_session=valid-session".equals(cookie)) {
+                respondJson(ex, 200, "{\"id\":1,\"username\":\"alice\",\"password\":\"pw-alice\",\"is_admin\":false}");
+            } else if ("hm_session=expired-session".equals(cookie)) {
+                respondJson(ex, 401, "{\"detail\":\"Сессия истекла, войдите снова\"}");
+            } else {
+                respondJson(ex, 401, "{\"detail\":\"Требуется вход\"}");
+            }
+        });
         mockSidecar.start();
         int mockPort = mockSidecar.getAddress().getPort();
+
+        mockNavidrome = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        mockNavidrome.createContext("/rest/getArtists", ex -> {
+            String mode = NAVIDROME_MODE.get();
+            if ("down".equals(mode)) {
+                ex.close();
+                return;
+            }
+            Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
+            String user = q.get("u");
+            String salt = q.get("s");
+            String token = q.get("t");
+            String expectedToken = md5Hex("pw-alice" + (salt == null ? "" : salt));
+            if (!"alice".equals(user) || !"1.16.1".equals(q.get("v")) || !"nomute-java".equals(q.get("c"))
+                    || !"json".equals(q.get("f")) || salt == null || !expectedToken.equals(token)) {
+                respondJson(ex, 200, "{\"subsonic-response\":{\"status\":\"failed\",\"error\":{\"code\":40,\"message\":\"Wrong username or password\"}}}");
+                return;
+            }
+            if ("error-50".equals(mode)) {
+                respondJson(ex, 200, "{\"subsonic-response\":{\"status\":\"failed\",\"error\":{\"code\":50,\"message\":\"Not authorized\"}}}");
+                return;
+            }
+            respondJson(ex, 200, """
+                    {
+                      "subsonic-response": {
+                        "status": "ok",
+                        "artists": {
+                          "index": [
+                            {
+                              "name": "K",
+                              "artist": [
+                                {"id": "ar1", "name": "Кино", "albumCount": 3, "coverArt": "ar-1 2/3", "starred": "2026-10-01T10:00:00Z"},
+                                {"id": "ar2", "name": "Кто-то", "albumCount": 0}
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                    """);
+        });
+        mockNavidrome.start();
+        int navidromePort = mockNavidrome.getAddress().getPort();
 
         registry.add("server.address", () -> "127.0.0.1");
         registry.add("nomute.data-dir", () -> tempDataDir.toString());
         registry.add("nomute.static-dir", () -> tempStaticDir.toString());
         registry.add("nomute.python-hub-url", () -> "http://127.0.0.1:" + mockPort);
-        registry.add("nomute.navidrome-url", () -> "http://127.0.0.1:19998");
+        registry.add("nomute.navidrome-url", () -> "http://127.0.0.1:" + navidromePort);
+        registry.add("nomute.hub-secret-key", () -> TEST_HUB_SECRET);
     }
 
     @AfterAll
@@ -149,6 +224,7 @@ class ServerApplicationTests {
         CLOSE_EVENT_STREAM.countDown();
         CLIENT.shutdownNow();
         if (mockSidecar != null) mockSidecar.stop(0);
+        if (mockNavidrome != null) mockNavidrome.stop(0);
     }
 
     @LocalServerPort
@@ -368,6 +444,97 @@ class ServerApplicationTests {
         var followUp = CLIENT.send(request("/api/proxy-check").GET().build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(200, followUp.statusCode());
         assertTrue(clientAbortErrored || CLIENT_ABORT_OBSERVED.getCount() == 0);
+    }
+
+    @Test
+    void artistsRequiresSessionCookieWithoutCallingHub() throws Exception {
+        int before = INTERNAL_SESSION_CALLS.get();
+        mvc.perform(get("/api/nd/artists"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Hub-Handler", "Java :: MediaLibController.artists()"))
+                .andExpect(jsonPath("$.detail").value("Требуется вход"));
+        assertEquals(before, INTERNAL_SESSION_CALLS.get());
+    }
+
+    @Test
+    void artistsRejectsExpiredHubSession() throws Exception {
+        mvc.perform(get("/api/nd/artists").cookie(new Cookie("hm_session", "expired-session")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Hub-Handler", "Java :: MediaLibController.artists()"))
+                .andExpect(jsonPath("$.detail").value("Сессия истекла, войдите снова"));
+    }
+
+    @Test
+    void artistsQueriesNavidromeDirectlyAndMapsContract() throws Exception {
+        NAVIDROME_MODE.set("ok");
+        mvc.perform(get("/api/nd/artists").cookie(new Cookie("hm_session", "valid-session")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Server-Engine", "NoMute-Java-21"))
+                .andExpect(header().string("X-Hub-Handler", "Java :: MediaLibController.artists()"))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value("ar1"))
+                .andExpect(jsonPath("$[0].name").value("Кино"))
+                .andExpect(jsonPath("$[0].album_count").value(3))
+                .andExpect(jsonPath("$[0].cover_url").value("/api/nd/cover/ar-1%202%2F3?size=300"))
+                .andExpect(jsonPath("$[0].starred").value(true))
+                .andExpect(jsonPath("$[1].id").value("ar2"))
+                .andExpect(jsonPath("$[1].name").value("Кто-то"))
+                .andExpect(jsonPath("$[1].album_count").value(0))
+                .andExpect(jsonPath("$[1].cover_url").doesNotExist())
+                .andExpect(jsonPath("$[1].starred").value(false));
+    }
+
+    @Test
+    void artistsMapsNavidromeSubsonicErrorsAndOutages() throws Exception {
+        try {
+            NAVIDROME_MODE.set("error-50");
+            mvc.perform(get("/api/nd/artists").cookie(new Cookie("hm_session", "valid-session")))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.detail").value("Нет прав на это в библиотеке"));
+
+            NAVIDROME_MODE.set("down");
+            mvc.perform(get("/api/nd/artists").cookie(new Cookie("hm_session", "valid-session")))
+                    .andExpect(status().isBadGateway())
+                    .andExpect(jsonPath("$.detail").value("Navidrome не отвечает"));
+        } finally {
+            NAVIDROME_MODE.set("ok");
+        }
+    }
+
+    @Test
+    void internalSessionPathIsNotExposedThroughJavaGateway() throws Exception {
+        mvc.perform(get("/internal/session")).andExpect(status().isNotFound());
+    }
+
+    private static Map<String, String> parseQuery(String raw) {
+        Map<String, String> out = new HashMap<>();
+        if (raw == null || raw.isBlank()) return out;
+        for (String pair : raw.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) continue;
+            String k = URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8);
+            String v = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+            out.put(k, v);
+        }
+        return out;
+    }
+
+    private static String hmacHex(String key, String message) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static String md5Hex(String input) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(input.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private HttpRequest.Builder request(String path) {

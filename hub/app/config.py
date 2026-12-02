@@ -169,6 +169,7 @@ class Settings(BaseSettings):
     public_hub_url: str = ""
 
     hub_secret_key: str = ""
+    nomute_internal_secret: str = ""
     session_days: int = 60
     # OAuth client id ("Web application" type) of the Google Cloud project for "Sign in with Google" in the app;
     # empty — no Google sign-in (README, «Вход через Google»)

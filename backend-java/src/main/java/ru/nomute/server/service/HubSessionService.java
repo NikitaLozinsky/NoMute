@@ -1,0 +1,159 @@
+package ru.nomute.server.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import ru.nomute.server.config.NoMuteProperties;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.time.Duration;
+import java.util.HexFormat;
+
+/**
+ * Resolves the caller's {@code hm_session} cookie through the Python Hub internal session endpoint
+ * so Java endpoints can act on Navidrome as that user while Hub remains the single owner of the session DB.
+ */
+@Service
+public class HubSessionService {
+
+    public static final String SESSION_COOKIE = "hm_session";
+    public static final String INTERNAL_KEY_HEADER = "X-NoMute-Internal-Key";
+    private static final String INTERNAL_KEY_DOMAIN = "nomute-internal-auth-v1";
+
+    public record UserCredentials(long id, String username, String password, boolean isAdmin) {}
+
+    private final NoMuteProperties props;
+    private final ObjectMapper mapper;
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+
+    public HubSessionService(NoMuteProperties props, ObjectMapper mapper) {
+        this.props = props;
+        this.mapper = mapper;
+    }
+
+    public UserCredentials requireUser(HttpServletRequest request) {
+        String token = extractSessionToken(request);
+        if (token == null) {
+            throw new HubApiException(HttpStatus.UNAUTHORIZED, "Требуется вход");
+        }
+        String key = resolveInternalKey();
+        String base = trimSlash(props.pythonHubUrl());
+        HttpRequest hubReq = HttpRequest.newBuilder(URI.create(base + "/internal/session"))
+                .timeout(Duration.ofSeconds(5))
+                .header("Accept", "application/json")
+                .header("Cookie", SESSION_COOKIE + "=" + token)
+                .header(INTERNAL_KEY_HEADER, key)
+                .GET()
+                .build();
+
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(hubReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Запрос авторизации прерван");
+        } catch (IOException ex) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Сервис авторизации недоступен");
+        }
+
+        if (response.statusCode() == 401) {
+            throw new HubApiException(HttpStatus.UNAUTHORIZED, readDetail(response.body(), "Требуется вход"));
+        }
+        if (response.statusCode() != 200) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Сервис авторизации недоступен");
+        }
+
+        try {
+            JsonNode root = mapper.readTree(response.body());
+            long id = root.path("id").asLong(-1);
+            String username = root.path("username").asText("");
+            String password = root.path("password").asText("");
+            boolean isAdmin = root.path("is_admin").asBoolean(false);
+            if (id < 0 || username.isEmpty() || password.isEmpty()) {
+                throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
+            }
+            return new UserCredentials(id, username, password, isAdmin);
+        } catch (HubApiException ex) {
+            throw ex;
+        } catch (IOException ex) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
+        }
+    }
+
+    static String extractSessionToken(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (SESSION_COOKIE.equals(cookie.getName())) {
+                    String val = sanitizeToken(cookie.getValue());
+                    if (val != null) return val;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String sanitizeToken(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c <= 0x20 || c >= 0x7F || c == ';') {
+                return null;
+            }
+        }
+        return raw;
+    }
+
+    private String resolveInternalKey() {
+        if (!props.internalSecret().isBlank()) {
+            return props.internalSecret().trim();
+        }
+        String hubSecret = props.hubSecretKey();
+        if (hubSecret == null || hubSecret.isBlank()) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Внутренний ключ авторизации не настроен");
+        }
+        return deriveInternalKey(hubSecret);
+    }
+
+    static String deriveInternalKey(String hubSecret) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(hubSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] digest = mac.doFinal(INTERNAL_KEY_DOMAIN.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("HmacSHA256 unavailable", ex);
+        }
+    }
+
+    private String readDetail(String body, String fallback) {
+        if (body == null || body.isBlank()) return fallback;
+        try {
+            JsonNode detail = mapper.readTree(body).get("detail");
+            if (detail != null && detail.isTextual() && !detail.asText().isBlank()) {
+                return detail.asText();
+            }
+        } catch (IOException ignored) {
+            // Use fallback message if body is not valid JSON.
+        }
+        return fallback;
+    }
+
+    private static String trimSlash(String value) {
+        return value == null ? "" : value.replaceAll("/+$", "");
+    }
+}

@@ -115,4 +115,12 @@ public final class ServerModels {
             String password,
             @jakarta.validation.constraints.NotNull com.fasterxml.jackson.databind.JsonNode body
     ) {}
+
+    public record NdArtistOut(
+            String id,
+            String name,
+            int album_count,
+            String cover_url,
+            boolean starred
+    ) {}
 }

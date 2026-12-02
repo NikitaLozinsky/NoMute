@@ -15,7 +15,9 @@ public record NoMuteProperties(
         String staticDir,
         String dataDir,
         String musicRoot,
-        String nodeName
+        String nodeName,
+        String hubSecretKey,
+        String internalSecret
 ) {
     public NoMuteProperties {
         if (pythonHubUrl == null || pythonHubUrl.isBlank()) pythonHubUrl = "http://127.0.0.1:18080";
@@ -25,5 +27,7 @@ public record NoMuteProperties(
         if (dataDir == null || dataDir.isBlank()) dataDir = "../.local/java-server";
         if (musicRoot == null || musicRoot.isBlank()) musicRoot = "../.local/music";
         if (nodeName == null || nodeName.isBlank()) nodeName = "NoMute PC Server";
+        if (hubSecretKey == null) hubSecretKey = "";
+        if (internalSecret == null) internalSecret = "";
     }
 }

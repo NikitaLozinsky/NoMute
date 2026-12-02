@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 from functools import lru_cache
 
@@ -38,3 +39,13 @@ def new_token() -> tuple[str, str]:
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("ascii", "ignore")).hexdigest()
+
+
+def internal_auth_key() -> str:
+    """Shared key authenticating internal gateway calls (Java server -> Hub)."""
+    s = get_settings()
+    if s.nomute_internal_secret:
+        return s.nomute_internal_secret
+    if not s.hub_secret_key:
+        raise RuntimeError("HUB_SECRET_KEY is not set")
+    return hmac.new(s.hub_secret_key.encode("utf-8"), b"nomute-internal-auth-v1", hashlib.sha256).hexdigest()

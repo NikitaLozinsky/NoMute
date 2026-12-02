@@ -86,6 +86,8 @@ start_server() {
   export NOMUTE_STATIC_DIR="${NOMUTE_STATIC_DIR:-$ROOT/hub/app/static}"
   export NOMUTE_JAVA_DATA_DIR="${NOMUTE_JAVA_DATA_DIR:-$RUN_DIR}"
   export SERVER_PORT="${SERVER_PORT:-8080}"
+  export HUB_SECRET_KEY="${HUB_SECRET_KEY:-}"
+  export NOMUTE_INTERNAL_SECRET="${NOMUTE_INTERNAL_SECRET:-}"
 
   if command -v systemd-run >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; then
     systemctl --user reset-failed nomute-java 2>/dev/null || true
@@ -97,6 +99,8 @@ start_server() {
       --setenv="NOMUTE_STATIC_DIR=$NOMUTE_STATIC_DIR" \
       --setenv="NOMUTE_JAVA_DATA_DIR=$NOMUTE_JAVA_DATA_DIR" \
       --setenv="SERVER_PORT=$SERVER_PORT" \
+      --setenv="HUB_SECRET_KEY=$HUB_SECRET_KEY" \
+      --setenv="NOMUTE_INTERNAL_SECRET=$NOMUTE_INTERNAL_SECRET" \
       --setenv="PUBLIC_HUB_URL=${PUBLIC_HUB_URL:-}" \
       --setenv="PUBLIC_MUSIC_URL=${PUBLIC_MUSIC_URL:-}" \
       --property="StandardOutput=append:$LOG_FILE" \

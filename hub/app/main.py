@@ -84,6 +84,7 @@ def create_app() -> FastAPI:
         events,
         imports,
         insights,
+        internal,
         library,
         listen,
         medialib,
@@ -117,7 +118,7 @@ def create_app() -> FastAPI:
             if handler:
                 response.headers["X-Hub-Handler"] = handler
         return response
-    for r in (auth.router, search.router, catalog.router, downloads.router, listen.router, library.router, medialib.router,
+    for r in (auth.router, internal.router, search.router, catalog.router, downloads.router, listen.router, library.router, medialib.router,
               uploads.router, playlists.router, plays.router, mixes.router, wave.router, smart_shuffle.router, imports.router, events.router, system.router, admin.router,
               insights.router):
         app.include_router(r)
@@ -140,7 +141,7 @@ def create_app() -> FastAPI:
 
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str):
-            if path.startswith("api/"):
+            if path.startswith(("api/", "internal/")):
                 return JSONResponse({"detail": "Не найдено"}, status_code=404)
             f = (static / path).resolve()
             if path and f.is_file() and static.resolve() in f.parents:

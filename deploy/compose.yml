@@ -82,6 +82,7 @@ services:
   java:
     <<: *service
     image: ${JAVA_IMAGE:?verified release required}
+    env_file: ${NOMUTE_ROOT:?}/shared/secrets.env
     ports: ["127.0.0.1:${NOMUTE_WEB_BIND_PORT:-19080}:8080"]
     environment:
       NOMUTE_PYTHON_HUB_URL: http://hub:8080
