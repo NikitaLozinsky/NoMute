@@ -24,7 +24,7 @@ app/tempus/
 app/degoogled/
 .agents/
 .kotlin
-# HomeMusic release signing (never commit)
+# NoMute release signing (never commit)
 /keystore/
 keystore.properties
 *.jks

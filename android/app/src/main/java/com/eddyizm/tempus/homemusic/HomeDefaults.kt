@@ -9,7 +9,7 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 
 /**
- * HomeMusic looks like one app with the Hub: green accent (the Hub's #1ED760) instead of wallpaper colors,
+ * NoMute looks like one app with the Hub: green accent (the Hub's #1ED760) instead of wallpaper colors,
  * black background in the dark theme, no Podcasts / Radio tabs, the next tracks of the queue loaded ahead on any
  * network (`QueueAhead`: skips start at once, the mix and continuous play don't stall). These are only defaults: a setting the user
  * has changed is left alone, and they are seeded once (a later version may add more).

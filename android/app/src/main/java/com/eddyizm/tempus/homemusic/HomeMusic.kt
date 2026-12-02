@@ -24,7 +24,7 @@ import java.util.concurrent.Executors
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 object HomeMusic {
-    private const val TAG = "HomeMusic"
+    private const val TAG = "NoMute"
 
     /** Hub PWA route to open in the Hub tab, e.g. "/assistant/12" (notifications, share). */
     const val EXTRA_HUB_ROUTE = "homemusic_hub_route"
@@ -38,7 +38,7 @@ object HomeMusic {
     private var pendingRoute: String? = null
     private var batteryAsked = false
 
-    /** Tempus asks about battery optimization right at start; HomeMusic waits until the server has answered, so
+    /** Tempus asks about battery optimization right at start; NoMute waits until the server has answered, so
      * the question never lands on top of «Нет связи с сервером» (see [onServerAnswered]). */
     @JvmStatic
     fun deferBatteryDialog(): Boolean = HubConfig.isEnabled()

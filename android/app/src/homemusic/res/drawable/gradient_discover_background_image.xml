@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HomeMusic: «Открытия» captions sit at the top left, so the scrim darkens the top (Tempus: right side). -->
+<!-- NoMute: «Открытия» captions sit at the top left, so the scrim darkens the top (Tempus: right side). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient
         android:angle="270"

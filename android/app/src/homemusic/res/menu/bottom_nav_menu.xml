@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HomeMusic: Tempus tabs + the Hub tab (Каталог / Загрузки / Ассистент / Мои файлы inside). -->
+<!-- NoMute: Tempus tabs + the Hub tab (Каталог / Загрузки / Ассистент / Мои файлы inside). -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:id="@+id/homeFragment"

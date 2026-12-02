@@ -37,7 +37,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
- * HomeMusic's sign-in screen in place of Tempus's server list: the server first (the HomeMusic one is
+ * NoMute's sign-in screen in place of Tempus's server list: the server first (the NoMute one is
  * offered), then the name (or the email) and password — or a new account by an invite code, by email (a code in
  * a letter), or Google. The account is a Navidrome user; registration and Google go through the Hub
  * (`/api/auth/register`, `/api/auth/email/…`, `/api/auth/google`), then the player signs in to Navidrome as usual.
@@ -468,7 +468,7 @@ class HomeLogin private constructor(private val fragment: Fragment, private val 
         val local: String? = null
         val account = Server(
             serverId = existing?.serverId ?: UUID.randomUUID().toString(),
-            serverName = existing?.serverName ?: "HomeMusic",
+            serverName = existing?.serverName ?: "NoMute",
             username = user,
             password = password,
             address = server,
@@ -570,7 +570,7 @@ class HomeLogin private constructor(private val fragment: Fragment, private val 
             val client = HubClient.http.newBuilder().cookieJar(CookieJar.NO_COOKIES)
                 .followRedirects(false).followSslRedirects(false)
                 .callTimeout(15, TimeUnit.SECONDS).build()
-            val request = Request.Builder().url("$address/rest/ping.view?v=1.16.1&c=HomeMusic&f=json").build()
+            val request = Request.Builder().url("$address/rest/ping.view?v=1.16.1&c=NoMute&f=json").build()
             return try {
                 client.newCall(request).execute().use { r ->
                     if (r.body?.string().orEmpty().contains("subsonic-response")) PROBE_OK else PROBE_NOT_MUSIC

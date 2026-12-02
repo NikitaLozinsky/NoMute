@@ -18,8 +18,8 @@ def client(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_historical_manifest_with_bom_and_legacy_download(client, tmp_path):
-    (tmp_path / "HomeMusic-1.0.0-2.apk").write_bytes(b"old")
-    (tmp_path / "latest.json").write_text(json.dumps({"file": "HomeMusic-1.0.0-2.apk", "versionCode": 2}), encoding="utf-8-sig")
+    (tmp_path / "NoMute-1.0.0-2.apk").write_bytes(b"old")
+    (tmp_path / "latest.json").write_text(json.dumps({"file": "NoMute-1.0.0-2.apk", "versionCode": 2}), encoding="utf-8-sig")
     async with client:
         response = await client.get("/app/latest.json")
         assert response.json() == {"url": "/app/latest.apk", "versionCode": 2}
@@ -41,7 +41,7 @@ async def test_immutable_artifacts_and_invalid_patch_are_filtered(client, tmp_pa
     (directory / patch_name).write_bytes(patch_bytes)
     patch = {"url": f"/app/artifacts/{patch_name}", "size": len(patch_bytes), "sha256": patch_hash,
              "baseVersionCode": 2, "baseSha256": "a" * 64, "format": "bsdiff40-v1"}
-    (tmp_path / "latest.json").write_text(json.dumps({"file": "HomeMusic-1.0.1-3.apk", "versionCode": 3, "size": len(apk), "sha256": digest, "full": full,
+    (tmp_path / "latest.json").write_text(json.dumps({"file": "NoMute-1.0.1-3.apk", "versionCode": 3, "size": len(apk), "sha256": digest, "full": full,
                                                       "patches": [patch, {"url": "/app/artifacts/../../secret"}]}))
     async with client:
         data = (await client.get("/app/latest.json")).json()
@@ -67,8 +67,8 @@ def _publish(tmp_path, *, patch_overrides=None, manifest_overrides=None, apk=b"n
     (directory / f"patch-{patch_hash}.bsdiff").write_bytes(patch_bytes)
     patch = {"url": f"/app/artifacts/patch-{patch_hash}.bsdiff", "size": len(patch_bytes), "sha256": patch_hash,
              "baseVersionCode": 2, "baseSha256": "a" * 64, "format": "bsdiff40-v1", **(patch_overrides or {})}
-    (tmp_path / "HomeMusic-1.0.1-3.apk").write_bytes(apk)
-    manifest = {"file": "HomeMusic-1.0.1-3.apk", "versionCode": 3, "versionName": "1.0.1", "size": len(apk), "sha256": digest,
+    (tmp_path / "NoMute-1.0.1-3.apk").write_bytes(apk)
+    manifest = {"file": "NoMute-1.0.1-3.apk", "versionCode": 3, "versionName": "1.0.1", "size": len(apk), "sha256": digest,
                 "full": full, "patches": [patch], **(manifest_overrides or {})}
     (tmp_path / "latest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return manifest, full, patch

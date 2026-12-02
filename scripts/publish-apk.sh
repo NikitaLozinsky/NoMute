@@ -16,7 +16,7 @@ mkdir -p "$ARTIFACTS_DIR" "$ROOT/releases"
 
 VER_NAME="${HM_VERSION_NAME:-1.0.0}"
 VER_CODE="${HM_VERSION_CODE:-1}"
-FILE_NAME="HomeMusic-${VER_NAME}-${VER_CODE}.apk"
+FILE_NAME="NoMute-${VER_NAME}-${VER_CODE}.apk"
 SHA256=$(sha256sum "$SOURCE_APK" | awk '{print $1}')
 SIZE=$(stat -c %s "$SOURCE_APK")
 ARTIFACT_NAME="apk-${SHA256}.apk"

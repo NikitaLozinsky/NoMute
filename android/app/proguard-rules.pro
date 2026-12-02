@@ -26,7 +26,7 @@
 
 -keep class **.reflect.TypeToken { *; }
 -keep class * extends **.reflect.TypeToken
-# HomeMusic: Hub JSON models (Gson reflection) and the WebView JavaScript bridge
+# NoMute: Hub JSON models (Gson reflection) and the WebView JavaScript bridge
 -keep class com.eddyizm.tempus.homemusic.Hub*Item { *; }
 -keep class com.eddyizm.tempus.homemusic.HubMe { *; }
 -keep class com.eddyizm.tempus.homemusic.HubAssistantTask { *; }

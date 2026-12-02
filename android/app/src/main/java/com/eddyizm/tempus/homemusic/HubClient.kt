@@ -287,7 +287,7 @@ object HubClient {
     @Throws(IOException::class)
     fun ensureSession(): HubMe {
         if (!HubConfig.isBoundTo(Preferences.getServer())) {
-            throw HubException("Сначала выберите сервер HomeMusic на экране входа", 401)
+            throw HubException("Сначала выберите сервер NoMute на экране входа", 401)
         }
         val base = baseUrl()
         val target = HubConfig.loginTarget(base) ?: throw HubException("Сначала войдите в выбранный сервер", 401)

@@ -16,7 +16,7 @@ def homemusicUrl = { String gradleProperty, String localProperty ->
     groovy.json.JsonOutput.toJson(value)
 }
 
-// HomeMusic release signing: credentials live in the git-ignored keystore.properties
+// NoMute release signing: credentials live in the git-ignored keystore.properties
 // (storeFile, storePassword, keyAlias, keyPassword). Without it the release APK is left unsigned.
 def homemusicKeystoreProperties = new Properties()
 def homemusicKeystoreFile = rootProject.file('keystore.properties')
@@ -39,7 +39,7 @@ android {
         versionName '4.29.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
-        // HomeMusic integration (Hub tabs, share target, notifications, updates) is off by default.
+        // NoMute integration (Hub tabs, share target, notifications, updates) is off by default.
         buildConfigField 'boolean', 'HOMEMUSIC', 'false'
         buildConfigField 'String', 'HUB_URL', '""'
         buildConfigField 'String', 'HUB_LOCAL_URL', '""'
@@ -110,7 +110,7 @@ android {
             applicationId = "com.eddyizm.degoogled.tempus"
         }
 
-        // HomeMusic fork: degoogled base (no Google services) + Hub integration.
+        // NoMute fork: degoogled base (no Google services) + Hub integration.
         homemusic {
             dimension = "default"
             applicationId = "app.homemusic.selfhost"
@@ -202,10 +202,10 @@ dependencies {
     implementation libs.media3.exoplayer.hls
     tempusImplementation libs.media3.cast
 
-    // HomeMusic: background Hub polling (notifications) and the Hub WebView tabs
+    // NoMute: background Hub polling (notifications) and the Hub WebView tabs
     implementation libs.androidx.work.runtime
     implementation libs.androidx.webkit
-    // HomeMusic: sign-in with Google (Credential Manager; works where Google Play services are)
+    // NoMute: sign-in with Google (Credential Manager; works where Google Play services are)
     homemusicImplementation libs.androidx.credentials
     homemusicImplementation libs.androidx.credentials.play.services.auth
     homemusicImplementation libs.googleid
