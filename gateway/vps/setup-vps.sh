@@ -1,5 +1,5 @@
 #!/bin/bash
-# HomeMusic gateway on the VPS (run as root, idempotent):
+# NoMute gateway on the VPS (run as root, idempotent):
 #   - user homemusic-tunnel that may only open reverse listens 127.0.0.1:4533 (Navidrome) and 127.0.0.1:8080 (Hub)
 #   - watchdog that kills stale tunnel sessions (so the ports are freed for a reconnect)
 #   - nft guard: 4533/8080 reachable only from loopback
@@ -35,7 +35,7 @@ fi
 # 1. Tunnel user
 if ! id "$USER_NAME" >/dev/null 2>&1; then
   useradd --system --home-dir "$USER_HOME" --create-home --shell /usr/sbin/nologin \
-    --comment "Reverse SSH tunnel for HomeMusic" "$USER_NAME"
+    --comment "Reverse SSH tunnel for NoMute" "$USER_NAME"
 fi
 passwd -l "$USER_NAME" >/dev/null
 install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "$USER_HOME/.ssh"
@@ -46,7 +46,7 @@ chmod 600 "$USER_HOME/.ssh/authorized_keys"
 
 # 2. sshd restrictions for the tunnel user
 cat > /etc/ssh/sshd_config.d/61-homemusic-tunnel.conf <<'EOF'
-# HomeMusic reverse SSH tunnel (PC -> VPS): only -R 127.0.0.1:4533 and 127.0.0.1:8080, no shell or other forwards.
+# NoMute reverse SSH tunnel (PC -> VPS): only -R 127.0.0.1:4533 and 127.0.0.1:8080, no shell or other forwards.
 # Rollback: delete this file and run systemctl reload ssh.
 Match User homemusic-tunnel
     AuthenticationMethods publickey
@@ -137,7 +137,7 @@ EOF
 install -d /etc/homemusic
 cat > /etc/homemusic/guard.nft <<'EOF'
 #!/usr/sbin/nft -f
-# HomeMusic tunnel ports (4533 Navidrome, 8080 Hub) are reachable only from loopback.
+# NoMute tunnel ports (4533 Navidrome, 8080 Hub) are reachable only from loopback.
 # Rollback: nft delete table inet homemusic_guard
 table inet homemusic_guard
 delete table inet homemusic_guard
@@ -151,7 +151,7 @@ table inet homemusic_guard {
 EOF
 cat > /etc/systemd/system/homemusic-guard-firewall.service <<'EOF'
 [Unit]
-Description=nftables guard: HomeMusic tunnel ports 4533/8080 only from loopback
+Description=nftables guard: NoMute tunnel ports 4533/8080 only from loopback
 Wants=network-pre.target
 Before=network-pre.target ssh.service caddy.service
 

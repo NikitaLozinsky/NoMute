@@ -433,7 +433,7 @@ async def test_not_found_track_is_picked_by_hand(env):
     assert (await c.get(f"/api/downloads/{dl_id}")).json()["chosen"] is None
 
 
-async def test_picked_probable_track_stays_picked_when_the_library_has_it(env):  # justman-1/HomeMusic-public#5
+async def test_picked_probable_track_stays_picked_when_the_library_has_it(env):
     from app.catalog.models import CatalogTrack
     from app.db import session_scope
     from app.imports import apply

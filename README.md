@@ -17,7 +17,7 @@
 
 ---
 
-**NoMute** — это эволюция проекта HomeMusic в сторону модульной архитектуры на **Java 21**, современного тёмного интерфейса (**Obsidian + Violet Aurora**) и воспроизводимого деплоя на собственный сервер.
+**NoMute** — личный музыкальный сервис с модульной архитектурой на **Java 21**, интерфейсом **Obsidian + Violet Aurora** и воспроизводимым деплоем на собственный сервер.
 
 Вы сами владеете библиотекой, метаданными и сервером: музыка хранится на вашем диске, индексируется через **Navidrome**, обогащается и скачивается через **Python Hub**, а единой точкой входа, прокси и локальным шлюзом выступает **Java-сервер**.
 
@@ -117,7 +117,7 @@ sequenceDiagram
 | `android/` | Kotlin / Java, Gradle | Android-клиент (Subsonic + WebView мост к Хабу) | [android/README.md](android/README.md) |
 | `deploy/` & `scripts/` | Node.js, Bash, Docker Compose, Caddy | Сборка проверяемых релизов и деплой на свой VPS | [deploy/README.md](deploy/README.md) |
 | `embedder/` | Python, PyTorch (CUDA) | Опциональные аудио/текстовые векторы для рекомендаций | [docker-compose.yml](docker-compose.yml) |
-| `tasks/` | Markdown | Пул архитектурных и продуктовых карточек (`NM-01`…`NM-08`) | [tasks/README.md](tasks/README.md) |
+| `tasks/` | Markdown | Пул архитектурных и продуктовых карточек (`NM-01`…`NM-07`) | [tasks/README.md](tasks/README.md) |
 
 ---
 
@@ -238,7 +238,7 @@ python3 -m unittest discover -s scripts/tests -p 'test_check_public*.py'
 
 ---
 
-## 📄 Происхождение кода и лицензии
+## 📄 Лицензии
 
+- **Сервер, веб-интерфейс и скрипты NoMute:** распространяются по лицензии [MIT](LICENSE).
 - **Android-клиент (`android/`):** форк Tempus, распространяется под лицензией [GNU GPL v3.0](android/LICENSE); атрибуция — [android/SOURCE.md](android/SOURCE.md).
-- **Исходные компоненты HomeMusic (`hub/`, `web/`):** Copyright (c) 2026 justman-1 (оригинальный репозиторий: [HomeMusic-public](https://github.com/justman-1/HomeMusic-public)). Вопросы состава и прав компонентов для публичного распространения отслеживаются в карточке [NM-08](tasks/NM-08-release-rights.md).

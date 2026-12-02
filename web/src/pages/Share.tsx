@@ -12,7 +12,7 @@ type Phase = { kind: 'working'; text: string } | { kind: 'empty' } | { kind: 'er
 let running: Promise<void> | null = null;
 
 /**
- * Android "Share" → HomeMusic. The service worker stored the shared payload in IndexedDB and redirected here:
+ * Android "Share" → NoMute. The service worker stored the shared payload in IndexedDB and redirected here:
  * images, text / link → a new assistant chat with them ready to send, audio → upload form.
  */
 export function SharePage() {

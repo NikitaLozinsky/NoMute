@@ -369,7 +369,7 @@ async def test_register_by_email(env, letters):
         assert r.status_code == 200, r.text
         assert r.json() == {"resend_in": 60}
         letter = letters[-1]
-        assert letter["To"] == "anna.k@mail.test" and letter["From"] == "HomeMusic <homemusic@mail.test>"
+        assert letter["To"] == "anna.k@mail.test" and letter["From"] == "NoMute <homemusic@mail.test>"
         code = code_of(letter)
         assert code in letter["Subject"]
         r = await c.post("/api/auth/email/register", json={"email": "anna.k@mail.test", "code": other_code(code),

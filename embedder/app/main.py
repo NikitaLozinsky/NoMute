@@ -280,7 +280,7 @@ def create_app(settings: Settings | None = None, factory: Callable[[Settings], M
             app.state.geometry.clear()
             store.close()
 
-    app = FastAPI(title="HomeMusic embedder", lifespan=lifespan)
+    app = FastAPI(title="NoMute embedder", lifespan=lifespan)
 
     def auth(authorization: Annotated[str | None, Header()] = None) -> None:
         if settings.token and not hmac.compare_digest(authorization or "", f"Bearer {settings.token}"):

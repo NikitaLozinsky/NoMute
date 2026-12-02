@@ -1,7 +1,7 @@
 # Изменения Android-приложения
 
-Предлагайте изменения HomeMusic через issues и pull requests в
-[HomeMusic-public](https://github.com/justman-1/HomeMusic-public). Для крупного изменения сначала опишите задачу в issue.
+Предлагайте изменения Android-клиента NoMute через issues и pull requests в репозитории проекта.
+Для крупного изменения сначала опишите задачу в issue.
 Один PR должен решать одну задачу.
 
 ## Сборка и проверки
@@ -21,10 +21,10 @@
 
 ## Структура кода
 
-- Дополнения HomeMusic находятся в `app/src/main/java/com/eddyizm/tempus/homemusic/`.
+- Интеграция NoMute находится в `app/src/main/java/com/eddyizm/tempus/homemusic/`.
 - Flavor `homemusic` и его ресурсы находятся в `app/src/homemusic/`.
-- Строки HomeMusic — в `app/src/main/res/values/strings_homemusic.xml`.
-- JVM-тесты — в `app/src/test/`; для HomeMusic используется задача `testHomemusicDebugUnitTest`.
+- Строки интеграции — в `app/src/main/res/values/strings_homemusic.xml`.
+- JVM-тесты — в `app/src/test/`; для flavor сборки используется задача `testHomemusicDebugUnitTest`.
 
 Сохраняйте принятый стиль кода. Комментарии и сообщения коммитов пишите по-английски. Изменения общего кода Tempus
 держите небольшими, чтобы последующие обновления апстрима было проще переносить.
@@ -41,7 +41,7 @@ Release-сборка использует R8. Для разбора её сте�
 
 ## Происхождение и лицензия
 
-HomeMusic основан на [Tempus](https://github.com/eddyizm/tempus), который происходит от Tempo. Сохраняйте лицензию
+Android-клиент основан на [Tempus](https://github.com/eddyizm/tempus), который происходит от Tempo. Сохраняйте лицензию
 [GNU GPL v3.0](LICENSE), имеющиеся copyright-уведомления и указание источника заимствованного кода.
 Исходные рекомендации Tempus доступны в [CONTRIBUTING.tempus.md](CONTRIBUTING.tempus.md), авторство —
 в [README.tempus.md](README.tempus.md#credits). Происхождение текущего снимка записано в [SOURCE.md](SOURCE.md).

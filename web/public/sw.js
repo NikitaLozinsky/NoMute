@@ -1,4 +1,4 @@
-/* HomeMusic service worker: app shell cache, Web Share Target, notification clicks.
+/* NoMute service worker: app shell cache, Web Share Target, notification clicks.
    Never caches /api/*. BUILD_ID is stamped by vite.config.ts at build time. */
 const BUILD_ID = '__BUILD_ID__';
 const SHELL = `hm-shell-${BUILD_ID}`;

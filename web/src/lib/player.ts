@@ -2,7 +2,7 @@ import { api } from '../api/client';
 import type { LaunchOrigin, TrackOut, WaveOut } from '../api/types';
 import { newLaunch, routeContext } from './plays';
 
-/** Playback through the HomeMusic Android app: its WebView exposes `HomeMusicAndroid.play(idsJson, index)`,
+/** Playback through the NoMute Android app: its WebView exposes `HomeMusicAndroid.play(idsJson, index)`,
  * which queues Navidrome songs in the app's own player. A plain browser has no player here, so the play
  * buttons are not drawn there. Asked at render time, not at import, so a bridge injected later still counts.
  * Since app 1.2.0 (`playQueue`) catalog tracks that are not downloaded yet play in the app's player too, in one

@@ -1,4 +1,4 @@
-# HomeMusic: local Navidrome + Hub. Optional profiles: gateway (VPS), embedder (NVIDIA GPU), soulseek.
+# NoMute: local Navidrome + Hub. Optional profiles: gateway (VPS), embedder (NVIDIA GPU), soulseek.
 # Start / update:  docker compose up -d --build        Stop: docker compose down
 # Settings come from .env (copy .env.example). MUSIC_ROOT is a Windows folder, e.g. B:\Music.
 name: homemusic
