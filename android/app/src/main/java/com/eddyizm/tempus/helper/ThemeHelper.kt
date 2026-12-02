@@ -19,6 +19,8 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.toColorInt
 
 import com.eddyizm.tempus.R
+import com.eddyizm.tempus.homemusic.HomeDefaults
+import com.eddyizm.tempus.homemusic.HubConfig
 import com.eddyizm.tempus.util.Preferences.getColorAccent
 import com.eddyizm.tempus.util.Preferences.isDarkThemeBlack
 import com.eddyizm.tempus.util.Preferences.isDynamicColorAccent
@@ -105,10 +107,17 @@ object ThemeHelper {
         val isAmoled     = isDarkThemeBlack() && (theme == DARK_MODE || isSystemDark)
 
         val colorAccent = getColorAccent()
+        val hubEnabled = HubConfig.isEnabled()
+        val dynamicAccent = isDynamicColorAccent()
+        val auroraDefault = usesNoMuteAuroraPalette(hubEnabled, dynamicAccent, colorAccent)
 
         when {
-            isDynamicColorAccent() -> {
-                    applyToActivityIfAvailable(activity)
+            auroraDefault -> {
+                activity.theme.applyStyle(R.style.AppTheme_NoMute_Aurora, true)
+            }
+            dynamicAccent -> {
+                applyToActivityIfAvailable(activity)
+                if (hubEnabled) activity.theme.applyStyle(R.style.AppTheme_NoMute_Surfaces, true)
             }
             colorAccent.startsWith("HEX:") -> {
                 val hexString = colorAccent.removePrefix("HEX:")
@@ -118,8 +127,11 @@ object ThemeHelper {
                     Log.e(TAG, e.toString())
                     applyToActivityIfAvailable(activity)
                 }
+                if (hubEnabled) activity.theme.applyStyle(R.style.AppTheme_NoMute_Surfaces, true)
             }
-            else -> Unit
+            else -> {
+                if (hubEnabled) activity.theme.applyStyle(R.style.AppTheme_NoMute_Surfaces, true)
+            }
         }
 
         if (isAmoled) {
@@ -146,7 +158,12 @@ object ThemeHelper {
             val typedArray = activity.obtainStyledAttributes(amoledOverlayAttrs.toIntArray())
             typedArray.recycle()
 
-            activity.theme.applyStyle(R.style.AppTheme_Amoled_SurfacesOnly, true)
+            val oledStyle = if (hubEnabled) {
+                R.style.AppTheme_NoMute_Oled_SurfacesOnly
+            } else {
+                R.style.AppTheme_Amoled_SurfacesOnly
+            }
+            activity.theme.applyStyle(oledStyle, true)
             activity.window.setBackgroundDrawable(Color.BLACK.toDrawable())
         } else {
             val typedValue = TypedValue()
@@ -167,6 +184,10 @@ object ThemeHelper {
 
         applyToActivityIfAvailable(activity, options)
     }
+
+    @JvmStatic
+    fun usesNoMuteAuroraPalette(hubEnabled: Boolean, dynamicAccent: Boolean, colorAccent: String?): Boolean =
+        hubEnabled && !dynamicAccent && colorAccent.equals(HomeDefaults.HUB_ACCENT, ignoreCase = true)
 
     @JvmStatic
     fun themeSignature(): String {

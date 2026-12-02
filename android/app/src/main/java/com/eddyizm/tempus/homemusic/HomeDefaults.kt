@@ -9,8 +9,8 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 
 /**
- * NoMute looks like one app with the Hub: green accent (the Hub's #1ED760) instead of wallpaper colors,
- * black background in the dark theme, no Podcasts / Radio tabs, the next tracks of the queue loaded ahead on any
+ * NoMute looks like one app with the Hub: violet accent (#BD93F9) instead of wallpaper colors,
+ * obsidian/black background in the dark theme, no Podcasts / Radio tabs, the next tracks of the queue loaded ahead on any
  * network (`QueueAhead`: skips start at once, the mix and continuous play don't stall). These are only defaults: a setting the user
  * has changed is left alone, and they are seeded once (a later version may add more).
  *
@@ -50,6 +50,17 @@ class HomeDefaults : ContentProvider() {
                 cacheSizeFor(cacheFreeBytes(ctx))?.let { if (untouched("streaming_cache_size", "256")) putString("streaming_cache_size", it.toString()) }
                 if (untouched("image_size", "-1")) putString("image_size", COVER_SIZE)
             }
+            if (seeded < 6) {
+                // 6: migrate the previous Spotify-green default (#1ED760) to NoMute Violet (#BD93F9),
+                // leaving any manual user choice (dynamic colors or custom hex) intact.
+                if (shouldMigrateLegacyAccent(
+                        prefs.getBoolean("dynamic_color_accent", false),
+                        prefs.getString("color_accent", null),
+                    )
+                ) {
+                    putString("color_accent", HUB_ACCENT)
+                }
+            }
             putInt(PREF_VERSION, VERSION)
         }
         return true
@@ -67,9 +78,14 @@ class HomeDefaults : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     companion object {
-        const val HUB_ACCENT = "HEX:#1ED760"
+        const val HUB_ACCENT = "HEX:#BD93F9"
+        internal const val LEGACY_GREEN_ACCENT = "HEX:#1ED760"
         private const val PREF_VERSION = "homemusic_defaults_version"
-        private const val VERSION = 5 // 2: values equal to Tempus defaults count as untouched; 3: precache; 4: 3 heads; 5: cache, covers
+        private const val VERSION = 6 // 2: values equal to Tempus defaults count as untouched; 3: precache; 4: 3 heads; 5: cache, covers; 6: violet accent migration
+
+        /** True when an existing install still has the legacy green default rather than a manual user choice. */
+        fun shouldMigrateLegacyAccent(dynamicColorAccent: Boolean, currentAccent: String?): Boolean =
+            !dynamicColorAccent && currentAccent.equals(LEGACY_GREEN_ACCENT, ignoreCase = true)
 
         /** Next tracks whose first seconds the precache loads (`QueueLoading`; an entry of Tempus' `precache_tracks_values`). */
         const val PRECACHE_TRACKS = 3

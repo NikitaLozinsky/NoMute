@@ -23,4 +23,18 @@ class SheetThemeTest {
         assertFalse("backgroundTint" in names)
         assertFalse("android:backgroundTint" in names)
     }
+
+    @Test
+    fun the_nomute_oled_sheet_overlay_does_not_tint_every_view_in_the_sheet() {
+        val styles = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(File("src/main/res/values-night/styles_homemusic.xml")).getElementsByTagName("style")
+        val overlay = (0 until styles.length).map { styles.item(it) as Element }
+            .single { it.getAttribute("name") == "ThemeOverlay.NoMute.BottomSheetDialog.Oled" }
+        val items = overlay.getElementsByTagName("item")
+        val names = (0 until items.length).map { (items.item(it) as Element).getAttribute("name") }
+
+        assertTrue("colorSurface" in names)
+        assertFalse("backgroundTint" in names)
+        assertFalse("android:backgroundTint" in names)
+    }
 }

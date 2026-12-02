@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="titleTextColor">#F4F2FF</color>
+    <color name="subtitleTextColor">#9691AD</color>
+    <color name="dividerColor">#292540</color>
+    <color name="lyricsTextColor">#F4F2FF</color>
+    <color name="shadowsLyricsTextColor">#66607E</color>
+    <color name="searchPlaceholderColor">#9691AD</color>
+    <color name="searchColor">#F4F2FF</color>
+</resources>

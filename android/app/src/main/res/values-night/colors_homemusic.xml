@@ -2,4 +2,42 @@
 <resources>
     <!-- The PWA's color-danger, dark theme -->
     <color name="homemusic_danger">#FF5555</color>
+
+    <!-- Obsidian + Violet Aurora tokens (Dark theme; matches web/src/index.css) -->
+    <color name="aurora_surface_lowest">#050409</color>
+    <color name="aurora_surface_low">#0F0E17</color>
+    <color name="aurora_surface_container">#12101C</color>
+    <color name="aurora_surface_high">#1A1728</color>
+    <color name="aurora_surface_highest">#242038</color>
+    <color name="aurora_outline_variant">#231F36</color>
+
+    <color name="aurora_card_bg">#12101C</color>
+    <color name="aurora_card_border">#47BD93F9</color>
+    <color name="aurora_card_subtle_border">#2D2846</color>
+
+    <!-- Multi-stop smooth glow stops (prevent 8-bit dark-mode banding) -->
+    <color name="aurora_glow_primary">#36BD93F9</color>
+    <color name="aurora_glow_primary_mid">#18BD93F9</color>
+    <color name="aurora_glow_primary_soft">#08BD93F9</color>
+    <color name="aurora_glow_pink">#24FF79C6</color>
+    <color name="aurora_glow_pink_mid">#10FF79C6</color>
+    <color name="aurora_glow_pink_soft">#05FF79C6</color>
+
+    <color name="aurora_bar_bg">#0F0E17</color>
+    <color name="aurora_bar_border">#2D2846</color>
+    <color name="aurora_sheet_bg">#12101C</color>
+    <color name="aurora_sheet_border">#42BD93F9</color>
+    <color name="aurora_nav_indicator">#2A1F42</color>
+    <color name="aurora_badge_bg">#24BD93F9</color>
+    <color name="aurora_badge_border">#4DBD93F9</color>
+    <color name="aurora_ripple">#2EBD93F9</color>
+
+    <!-- OLED Obsidian tokens -->
+    <color name="aurora_oled_surface_low">#07070B</color>
+    <color name="aurora_oled_surface_container">#0C0B14</color>
+    <color name="aurora_oled_surface_high">#100F18</color>
+    <color name="aurora_oled_surface_highest">#171426</color>
+    <color name="aurora_oled_outline">#252238</color>
+    <color name="aurora_oled_outline_variant">#1E1B2E</color>
+    <color name="aurora_oled_nav_indicator">#211736</color>
 </resources>
