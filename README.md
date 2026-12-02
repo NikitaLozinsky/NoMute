@@ -11,7 +11,7 @@
 [![Android](https://img.shields.io/badge/Android-Kotlin%20(GPL%20v3)-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Docker](https://img.shields.io/badge/Deploy-Docker%20%26%20Caddy-2496ED?style=flat-square&logo=docker&logoColor=white)](deploy/README.md)
 
-[Архитектура](#-архитектура) · [Как это работает](#-как-работают-запросы) · [Возможности](#-ключевые-возможности) · [Быстрый старт](#-быстрый-старт) · [Релиз на VPS](#-релиз-на-vps) · [Карта проекта](PROJECT_MAP.md)
+[Архитектура](#-архитектура) · [Как это работает](#-как-работают-запросы) · [Возможности](#-ключевые-возможности) · [Быстрый старт](#-быстрый-старт) · [Runbook](RUNBOOK.md) · [Релиз на VPS](#-релиз-на-vps) · [Карта проекта](PROJECT_MAP.md)
 
 </div>
 
@@ -154,8 +154,11 @@ docker compose up -d --build
 
 После запуска сервис доступен локально:
 - **NoMute Web / Java Gateway:** `http://127.0.0.1:8080`
+- **Python Hub sidecar:** `http://127.0.0.1:18080` (поднимается через `nomute-java.sh` с `HUB_HOST_PORT=18080`; при запуске только `docker compose up -d` без Java Hub слушает `:8080`)
 - **Navidrome (Subsonic):** `http://127.0.0.1:4533`
 - **Healthcheck:** `curl http://127.0.0.1:8080/healthz`
+
+> Подробное пошаговое руководство (чистое окружение, диагностика сбоев, остановка/перезапуск с сохранением библиотеки, туннель, HTTPS и откат) — в [RUNBOOK.md](RUNBOOK.md).
 
 <details>
 <summary>⚙️ Опциональные профили Docker Compose и сервисные команды</summary>

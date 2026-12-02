@@ -25,8 +25,10 @@ build_all() {
 }
 
 ensure_infra() {
-  echo "[NoMute] Проверка Docker-сервисов (Navidrome :4533, Hub sidecar :18080)..."
-  (cd "$ROOT" && docker compose up -d)
+  local nd_port="${ND_PORT:-4533}"
+  local hub_port="${HUB_HOST_PORT:-18080}"
+  echo "[NoMute] Проверка Docker-сервисов (Navidrome :${nd_port}, Hub sidecar :${hub_port})..."
+  (cd "$ROOT" && HUB_HOST_PORT="$hub_port" docker compose up -d)
 }
 
 print_urls() {
@@ -79,8 +81,8 @@ start_server() {
     build_all
   fi
 
-  export NOMUTE_PYTHON_HUB_URL="${NOMUTE_PYTHON_HUB_URL:-http://127.0.0.1:18080}"
-  export NOMUTE_NAVIDROME_URL="${NOMUTE_NAVIDROME_URL:-http://127.0.0.1:4533}"
+  export NOMUTE_PYTHON_HUB_URL="${NOMUTE_PYTHON_HUB_URL:-http://127.0.0.1:${HUB_HOST_PORT:-18080}}"
+  export NOMUTE_NAVIDROME_URL="${NOMUTE_NAVIDROME_URL:-http://127.0.0.1:${ND_PORT:-4533}}"
   export NOMUTE_STATIC_DIR="${NOMUTE_STATIC_DIR:-$ROOT/hub/app/static}"
   export NOMUTE_JAVA_DATA_DIR="${NOMUTE_JAVA_DATA_DIR:-$RUN_DIR}"
   export SERVER_PORT="${SERVER_PORT:-8080}"
@@ -102,8 +104,7 @@ start_server() {
       "$(command -v java)" -jar "$JAR" >/dev/null
     systemctl --user show -p MainPID --value nomute-java >"$PID_FILE" 2>/dev/null || true
   else
-    nohup java -jar "$JAR" >"$LOG_FILE" 2>&1 &
-    echo $! >"$PID_FILE"
+    (cd "$JAVA_DIR" && nohup java -jar "$JAR" >"$LOG_FILE" 2>&1 & echo $! >"$PID_FILE")
   fi
 
   for _ in $(seq 1 30); do

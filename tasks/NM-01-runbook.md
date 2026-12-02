@@ -6,4 +6,9 @@
 
 **Готово, когда** по инструкции на чистом локальном окружении можно собрать PWA, поднять стек, проверить Java, Hub и Navidrome, остановить его и запустить снова с сохранением тестовой библиотеки. Отдельный раздел объясняет роль VPS и туннеля, проверку HTTPS и способ отката. Примеры используют тестовые значения.
 
-**Где смотреть.** [README](../README.md), [Compose](../docker-compose.yml), [запуск Java](../scripts/nomute-java.sh), [VPS и туннель](../scripts/nomute-vps.sh).
+**Где смотреть.** [Runbook](../RUNBOOK.md), [README](../README.md), [Compose](../docker-compose.yml), [запуск Java](../scripts/nomute-java.sh), [VPS и туннель](../scripts/nomute-vps.sh), [релизный деплой](../deploy/README.md).
+
+**Результат.**
+- Подготовлено пошаговое руководство [RUNBOOK.md](../RUNBOOK.md) (разделение ролей Java/Hub/Navidrome/youtube-pot, кто отдаёт PWA, настройка чистого окружения, сборка PWA и JAR, проверки `/healthz`, диагностика сбоев, остановка и повторный запуск с сохранением томов, роль VPS/SSH-туннеля, проверка HTTPS и инструкции отката на тестовых примерах) и добавлены ссылки из [README.md](../README.md).
+- В [docker-compose.yml](../docker-compose.yml) параметризованы хост-порты (`ND_PORT`, `HUB_HOST_PORT`), а [scripts/nomute-java.sh](../scripts/nomute-java.sh) по умолчанию поднимает Hub на `:18080`, устраняя конфликт порта `:8080` с Java на чистом окружении.
+- Цикл «сборка PWA и JAR → запуск чистого стека по `docker-compose.yml` + Java Gateway → проверка `/healthz`, PWA, Hub, Navidrome, индексации тестового трека и записи витрины → остановка → повторный запуск с сохранением данных» проверен в изолированном прогоне.
