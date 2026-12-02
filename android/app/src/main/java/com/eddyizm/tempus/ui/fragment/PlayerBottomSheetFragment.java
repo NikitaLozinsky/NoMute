@@ -68,6 +68,11 @@ public class PlayerBottomSheetFragment extends Fragment {
         playerBottomSheetViewModel = new ViewModelProvider(requireActivity()).get(PlayerBottomSheetViewModel.class);
 
         customizeBottomSheetAction();
+        com.eddyizm.tempus.homemusic.AuroraGlow.styleMiniPlayer(
+                bind.playerHeaderLayout.getRoot(),
+                bind.playerHeaderLayout.playerHeaderMediaCoverImage,
+                bind.playerHeaderLayout.playerHeaderSeekBar
+        );
         initViewPager();
         setHeaderBookmarksButton();
         com.eddyizm.tempus.lan.LanRemoteSession.state().observe(getViewLifecycleOwner(), this::renderRemote);

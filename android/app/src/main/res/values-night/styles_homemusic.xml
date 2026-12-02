@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Dark Obsidian + Violet Aurora overlay for the homemusic flavor -->
+    <style name="AppTheme.NoMute.Aurora" parent="AppTheme.NoMute.Surfaces">
+        <item name="colorPrimary">@color/md_theme_dark_primary</item>
+        <item name="colorOnPrimary">@color/md_theme_dark_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_theme_dark_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_theme_dark_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/md_theme_dark_secondary</item>
+        <item name="colorOnSecondary">@color/md_theme_dark_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_theme_dark_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_theme_dark_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/md_theme_dark_tertiary</item>
+        <item name="colorOnTertiary">@color/md_theme_dark_onTertiary</item>
+        <item name="colorError">@color/md_theme_dark_error</item>
+        <item name="colorOnError">@color/md_theme_dark_onError</item>
+        <item name="android:colorBackground">@color/md_theme_dark_background</item>
+        <item name="colorOnBackground">@color/md_theme_dark_onBackground</item>
+        <item name="colorSurface">@color/md_theme_dark_surface</item>
+        <item name="colorOnSurface">@color/md_theme_dark_onSurface</item>
+        <item name="colorSurfaceVariant">@color/md_theme_dark_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/md_theme_dark_onSurfaceVariant</item>
+        <item name="colorOutline">@color/md_theme_dark_outline</item>
+        <item name="colorPrimaryInverse">@color/md_theme_dark_primaryInverse</item>
+    </style>
+
+    <!-- OLED Obsidian: true black background/bars while keeping elevated obsidian containers and subtle violet borders -->
+    <style name="AppTheme.NoMute.Oled.SurfacesOnly" parent="">
+        <item name="colorPrimary">@color/md_theme_amoled_primary</item>
+        <item name="colorOnPrimary">@color/md_theme_amoled_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_theme_amoled_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_theme_amoled_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/md_theme_amoled_secondary</item>
+        <item name="colorOnSecondary">@color/md_theme_amoled_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_theme_amoled_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_theme_amoled_onSecondaryContainer</item>
+
+        <item name="colorSurface">@color/md_theme_amoled_surface_override</item>
+        <item name="colorSurfaceContainerLowest">@color/md_theme_amoled_surface_override</item>
+        <item name="colorSurfaceContainerLow">@color/aurora_oled_surface_low</item>
+        <item name="colorSurfaceContainer">@color/aurora_oled_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/aurora_oled_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/aurora_oled_surface_highest</item>
+        <item name="colorSurfaceVariant">@color/aurora_oled_surface_high</item>
+        <item name="colorOutline">@color/aurora_oled_outline</item>
+        <item name="colorOutlineVariant">@color/aurora_oled_outline_variant</item>
+
+        <item name="materialSwitchStyle">@style/Widget.App.MaterialSwitch.Amoled</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.NoMute.MaterialAlertDialog.Oled</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.NoMute.BottomSheetDialog.Oled</item>
+        <item name="bottomSheetStyle">@style/Widget.NoMute.BottomSheet.Oled</item>
+        <item name="bottomNavigationStyle">@style/Widget.NoMute.BottomNavigationView.Oled</item>
+        <item name="android:dialogTheme">@style/ThemeOverlay.NoMute.Dialog.Oled</item>
+        <item name="dialogTheme">@style/ThemeOverlay.NoMute.Dialog.Oled</item>
+
+        <item name="android:colorBackground">@color/md_theme_amoled_surface_override</item>
+        <item name="android:windowBackground">@color/md_theme_amoled_surface_override</item>
+        <item name="android:scrollbars">none</item>
+
+        <item name="android:statusBarColor">@color/md_theme_amoled_surface_override</item>
+        <item name="android:navigationBarColor">@color/md_theme_amoled_surface_override</item>
+        <item name="android:navigationBarDividerColor" tools:targetApi="27">@color/md_theme_amoled_surface_override</item>
+
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+
+    <style name="Widget.NoMute.BottomNavigationView.Oled" parent="Widget.NoMute.BottomNavigationView">
+        <item name="backgroundTint">@color/aurora_oled_surface_low</item>
+        <item name="itemActiveIndicatorStyle">@style/Widget.NoMute.BottomNavigationView.ActiveIndicator.Oled</item>
+    </style>
+
+    <style name="Widget.NoMute.BottomNavigationView.ActiveIndicator.Oled" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/aurora_oled_nav_indicator</item>
+    </style>
+
+    <!-- Never put backgroundTint on the dialog theme overlay itself (see SheetThemeTest) -->
+    <style name="ThemeOverlay.NoMute.BottomSheetDialog.Oled" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.NoMute.BottomSheet.Oled</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="colorSurface">@color/aurora_oled_surface_container</item>
+        <item name="colorSurfaceVariant">@color/aurora_oled_surface_high</item>
+        <item name="colorSurfaceContainerLow">@color/aurora_oled_surface_low</item>
+        <item name="colorSurfaceContainer">@color/aurora_oled_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/aurora_oled_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/aurora_oled_surface_highest</item>
+        <item name="colorOutline">@color/aurora_oled_outline</item>
+        <item name="colorOutlineVariant">@color/aurora_oled_outline_variant</item>
+    </style>
+
+    <style name="Widget.NoMute.BottomSheet.Oled" parent="Widget.Material3.BottomSheet">
+        <item name="backgroundTint">@color/aurora_oled_surface_container</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.NoMute.BottomSheet</item>
+    </style>
+
+    <style name="ThemeOverlay.NoMute.MaterialAlertDialog.Oled" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="backgroundTint">@color/aurora_oled_surface_container</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="colorSurface">@color/aurora_oled_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/aurora_oled_surface_high</item>
+        <item name="colorOutline">@color/aurora_oled_outline</item>
+    </style>
+
+    <style name="ThemeOverlay.NoMute.Dialog.Oled" parent="ThemeOverlay.Material3.Dialog">
+        <item name="backgroundTint">@color/aurora_oled_surface_container</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="colorSurface">@color/aurora_oled_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/aurora_oled_surface_high</item>
+    </style>
+</resources>

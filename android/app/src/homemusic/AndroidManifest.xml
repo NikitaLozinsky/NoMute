@@ -33,7 +33,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Design defaults (green accent, black dark theme), seeded before the first screen -->
+        <!-- Design defaults (violet accent, obsidian/black dark theme), seeded before the first screen -->
         <provider
             android:name="com.eddyizm.tempus.homemusic.HomeDefaults"
             android:authorities="${applicationId}.homemusic.defaults"

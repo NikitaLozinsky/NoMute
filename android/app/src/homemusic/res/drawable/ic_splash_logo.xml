@@ -11,7 +11,7 @@
         android:translateX="26"
         android:translateY="26">
         <path
-            android:fillColor="#039541"
+            android:fillColor="#08070D"
             android:pathData="M191.31,0H832.69A191.31,191.31 0 0 1 1024,191.31V832.69A191.31,191.31 0 0 1 832.69,1024H191.31A191.31,191.31 0 0 1 0,832.69V191.31A191.31,191.31 0 0 1 191.31,0Z" />
         <path
             android:strokeColor="#BD93F9"

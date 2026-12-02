@@ -18,33 +18,46 @@
         android:layout_marginHorizontal="4dp"
         android:layout_weight="1"
         android:contentDescription="@string/homemusic_wave_title"
-        app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-        app:cardCornerRadius="16dp">
+        app:cardBackgroundColor="@android:color/transparent"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:rippleColor="@color/aurora_ripple"
+        app:strokeWidth="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="104dp"
+            android:background="@drawable/bg_aurora_wave_card"
+            android:minHeight="112dp"
             android:orientation="vertical"
             android:padding="14dp">
 
-            <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_homemusic_wave"
-                app:tint="?attr/colorPrimary" />
+            <FrameLayout
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_aurora_icon_badge">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_homemusic_wave"
+                    app:tint="?attr/colorPrimary" />
+            </FrameLayout>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="@string/homemusic_wave_title"
-                android:textAppearance="?attr/textAppearanceTitleMedium" />
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="?attr/colorOnSurface" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:maxLines="2"
                 android:text="@string/homemusic_wave_subtitle"
                 android:textAppearance="?attr/textAppearanceBodySmall"
@@ -60,26 +73,37 @@
         android:layout_marginHorizontal="4dp"
         android:layout_weight="1"
         android:contentDescription="@string/homemusic_mix_title"
-        app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-        app:cardCornerRadius="16dp">
+        app:cardBackgroundColor="@android:color/transparent"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:rippleColor="@color/aurora_ripple"
+        app:strokeWidth="0dp">
 
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_aurora_mix_card">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="104dp"
+                android:minHeight="112dp"
                 android:orientation="vertical"
                 android:padding="14dp">
 
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_playlist"
-                    app:tint="?attr/colorPrimary" />
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_aurora_icon_badge">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_playlist"
+                        app:tint="?attr/colorSecondary" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/homemusic_mix_title"
@@ -89,12 +113,14 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="@string/homemusic_mix_title"
-                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="?attr/colorOnSurface" />
 
                 <TextView
                     android:id="@+id/homemusic_mix_subtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:textAppearance="?attr/textAppearanceBodySmall"

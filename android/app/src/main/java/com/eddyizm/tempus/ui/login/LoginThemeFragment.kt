@@ -16,6 +16,8 @@ import com.eddyizm.tempus.App
 import com.eddyizm.tempus.R
 import com.eddyizm.tempus.databinding.FragmentLoginThemeBinding
 import com.eddyizm.tempus.helper.ThemeHelper
+import com.eddyizm.tempus.homemusic.HomeDefaults
+import com.eddyizm.tempus.homemusic.HubConfig
 import com.eddyizm.tempus.ui.activity.MainActivity
 import com.eddyizm.tempus.util.Preferences
 import com.eddyizm.tempus.ui.dialog.ColorPickerDialog
@@ -172,8 +174,11 @@ class LoginThemeFragment : Fragment() {
         binding.cardBlue.setOnClickListener {
             applyAccentColor("HEX:#1976D2")
         }
+        if (HubConfig.isEnabled()) {
+            binding.cardPurple.setCardBackgroundColor("#BD93F9".toColorInt())
+        }
         binding.cardPurple.setOnClickListener {
-            applyAccentColor("HEX:#7B1FA2")
+            applyAccentColor(if (HubConfig.isEnabled()) HomeDefaults.HUB_ACCENT else "HEX:#7B1FA2")
         }
         binding.cardAmber.setOnClickListener {
             applyAccentColor("HEX:#FFA000")

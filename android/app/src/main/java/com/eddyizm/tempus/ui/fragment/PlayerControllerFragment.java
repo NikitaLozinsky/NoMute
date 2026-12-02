@@ -237,6 +237,10 @@ public class PlayerControllerFragment extends Fragment {
         sleepTimerContainer = bind.getRoot().findViewById(R.id.player_sleep_timer_container);
         sleepTimerButton = bind.getRoot().findViewById(R.id.player_sleep_timer_button);
         sleepTimerLabel = bind.getRoot().findViewById(R.id.player_sleep_timer_label);
+        com.eddyizm.tempus.homemusic.AuroraGlow.styleFullPlayer(
+                bind.getRoot(),
+                bind.getRoot().findViewById(R.id.hm_player_aurora_orb)
+        );
         PlayerSeekBar.style(bind.getRoot().findViewById(R.id.exo_progress)); // HomeMusic: the loaded part stands out
         // HomeMusic: the smart shuffle — the shuffle button's third state, «Рекомендация на основе …» with «+» and «−»
         HubSmartUi.bindPlayer(getViewLifecycleOwner(), bind.getRoot(), playerBottomSheetViewModel.getLiveMedia(),

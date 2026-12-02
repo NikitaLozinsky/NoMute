@@ -34,4 +34,93 @@
         <item name="endIconMode">clear_text</item>
         <item name="hintEnabled">false</item>
     </style>
+
+    <!-- NoMute Obsidian + Violet Aurora overlays (applied by ThemeHelper in the homemusic flavor) -->
+    <style name="AppTheme.NoMute.Surfaces" parent="">
+        <item name="colorSurfaceContainerLowest">@color/aurora_surface_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/aurora_surface_low</item>
+        <item name="colorSurfaceContainer">@color/aurora_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/aurora_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/aurora_surface_highest</item>
+        <item name="colorOutlineVariant">@color/aurora_outline_variant</item>
+        <item name="bottomNavigationStyle">@style/Widget.NoMute.BottomNavigationView</item>
+        <item name="bottomSheetStyle">@style/Widget.NoMute.BottomSheet</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.NoMute.BottomSheetDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.NoMute.MaterialAlertDialog</item>
+        <item name="android:dialogTheme">@style/ThemeOverlay.NoMute.Dialog</item>
+        <item name="dialogTheme">@style/ThemeOverlay.NoMute.Dialog</item>
+    </style>
+
+    <style name="AppTheme.NoMute.Aurora" parent="AppTheme.NoMute.Surfaces">
+        <item name="colorPrimary">@color/md_theme_light_primary</item>
+        <item name="colorOnPrimary">@color/md_theme_light_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/md_theme_light_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/md_theme_light_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/md_theme_light_secondary</item>
+        <item name="colorOnSecondary">@color/md_theme_light_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/md_theme_light_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/md_theme_light_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/md_theme_light_tertiary</item>
+        <item name="colorOnTertiary">@color/md_theme_light_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/md_theme_light_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/md_theme_light_onTertiaryContainer</item>
+        <item name="android:colorBackground">@color/md_theme_light_background</item>
+        <item name="colorOnBackground">@color/md_theme_light_onBackground</item>
+        <item name="colorSurface">@color/md_theme_light_surface</item>
+        <item name="colorOnSurface">@color/md_theme_light_onSurface</item>
+        <item name="colorSurfaceVariant">@color/md_theme_light_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/md_theme_light_onSurfaceVariant</item>
+        <item name="colorOutline">@color/md_theme_light_outline</item>
+        <item name="colorPrimaryInverse">@color/md_theme_light_primaryInverse</item>
+    </style>
+
+    <!-- Fallback stub for non-night builds; real OLED override lives in values-night/styles_homemusic.xml -->
+    <style name="AppTheme.NoMute.Oled.SurfacesOnly" parent="" />
+
+    <style name="Widget.NoMute.BottomNavigationView" parent="Widget.Material3.BottomNavigationView">
+        <item name="backgroundTint">@color/aurora_bar_bg</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="itemActiveIndicatorStyle">@style/Widget.NoMute.BottomNavigationView.ActiveIndicator</item>
+        <item name="itemIconTint">@color/homemusic_nav_item_tint</item>
+        <item name="itemTextColor">@color/homemusic_nav_item_tint</item>
+        <item name="itemRippleColor">@color/aurora_ripple</item>
+    </style>
+
+    <style name="Widget.NoMute.BottomNavigationView.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/aurora_nav_indicator</item>
+    </style>
+
+    <style name="ShapeAppearance.NoMute.BottomSheet" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">24dp</item>
+        <item name="cornerSizeTopRight">24dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+    <style name="Widget.NoMute.BottomSheet" parent="Widget.Material3.BottomSheet">
+        <item name="backgroundTint">@color/aurora_sheet_bg</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.NoMute.BottomSheet</item>
+    </style>
+
+    <style name="ThemeOverlay.NoMute.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.NoMute.BottomSheet</item>
+        <item name="colorSurface">@color/aurora_sheet_bg</item>
+        <item name="colorSurfaceContainerLow">@color/aurora_surface_low</item>
+        <item name="colorSurfaceContainer">@color/aurora_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/aurora_surface_high</item>
+        <item name="colorOutline">@color/aurora_sheet_border</item>
+    </style>
+
+    <style name="ThemeOverlay.NoMute.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/aurora_sheet_bg</item>
+        <item name="colorSurfaceContainerHigh">@color/aurora_surface_high</item>
+        <item name="colorOutline">@color/aurora_card_subtle_border</item>
+    </style>
+
+    <style name="ThemeOverlay.NoMute.Dialog" parent="ThemeOverlay.Material3.Dialog">
+        <item name="colorSurface">@color/aurora_sheet_bg</item>
+        <item name="colorSurfaceContainerHigh">@color/aurora_surface_high</item>
+    </style>
 </resources>

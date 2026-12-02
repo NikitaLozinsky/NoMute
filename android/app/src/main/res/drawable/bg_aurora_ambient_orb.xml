@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Multi-stop radial violet+pink aurora orb; dithering prevents 8-bit dark-mode banding. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient
+        android:centerColor="@color/aurora_glow_primary_mid"
+        android:centerX="50%"
+        android:centerY="50%"
+        android:dither="true"
+        android:endColor="#00000000"
+        android:gradientRadius="50%"
+        android:startColor="@color/aurora_glow_primary"
+        android:type="radial" />
+</shape>

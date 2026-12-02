@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hub PWA palette (web/tailwind), so the native tabs blend with the embedded page. -->
+<!-- Hub PWA & Aurora palette tokens (web/src/index.css), shared across day and night. -->
 <resources>
     <color name="hub_background">#08070D</color>
     <color name="hub_text">#F4F2FF</color>
@@ -7,4 +7,33 @@
     <color name="hub_accent">#BD93F9</color>
     <!-- The PWA's color-danger (light theme here, dark in values-night) -->
     <color name="homemusic_danger">#DC2626</color>
+
+    <!-- Surface & Aurora tokens (Light defaults; Dark overrides in values-night/colors_homemusic.xml) -->
+    <color name="aurora_surface_lowest">#FFFFFF</color>
+    <color name="aurora_surface_low">#FFFFFF</color>
+    <color name="aurora_surface_container">#F1EDFC</color>
+    <color name="aurora_surface_high">#EAE3FA</color>
+    <color name="aurora_surface_highest">#E3DAFA</color>
+    <color name="aurora_outline_variant">#EAE5F7</color>
+
+    <color name="aurora_card_bg">#FFFFFF</color>
+    <color name="aurora_card_border">#337C3AED</color>
+    <color name="aurora_card_subtle_border">#E4DFF2</color>
+
+    <!-- Multi-stop smooth glow stops (prevent banding on gradients) -->
+    <color name="aurora_glow_primary">#227C3AED</color>
+    <color name="aurora_glow_primary_mid">#0F7C3AED</color>
+    <color name="aurora_glow_primary_soft">#057C3AED</color>
+    <color name="aurora_glow_pink">#16DB2777</color>
+    <color name="aurora_glow_pink_mid">#0A8B5CF6</color>
+    <color name="aurora_glow_pink_soft">#04DB2777</color>
+
+    <color name="aurora_bar_bg">#FFFFFF</color>
+    <color name="aurora_bar_border">#E4DFF2</color>
+    <color name="aurora_sheet_bg">#FFFFFF</color>
+    <color name="aurora_sheet_border">#337C3AED</color>
+    <color name="aurora_nav_indicator">#EDE9FE</color>
+    <color name="aurora_badge_bg">#177C3AED</color>
+    <color name="aurora_badge_border">#337C3AED</color>
+    <color name="aurora_ripple">#247C3AED</color>
 </resources>

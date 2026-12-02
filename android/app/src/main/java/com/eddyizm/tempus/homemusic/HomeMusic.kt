@@ -74,6 +74,7 @@ object HomeMusic {
         if (!HubConfig.isEnabled()) return
         // every tab signed: the icons alone (equalizer, compass) say little
         activity.bind.bottomNavigation.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
+        AuroraGlow.styleBottomNav(activity.bind.bottomNavigation)
         HubNotifier.ensureChannel(activity)
         HubSyncWorker.schedule(activity.applicationContext)
         MixOffline.schedule(activity.applicationContext)

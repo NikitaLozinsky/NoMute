@@ -78,6 +78,7 @@ class HomeLogin private constructor(private val fragment: Fragment, private val 
             v.updatePadding(top = bars.top, bottom = bars.bottom)
             insets
         }
+        AuroraGlow.applyAmbientBlur(b.hmLoginAuroraOrb, 28f)
 
         b.hmLoginServer.setText(BuildConfig.MUSIC_URL)
         b.hmLoginHub.setText(BuildConfig.HUB_URL)
