@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.limits import MAX_IMAGES, reserve_message, validate_message_text
 from app.ai.pipeline import confirm_task, task_dir, task_out
-from app.api.schemas import AssistantConfirmIn, AssistantTaskOut, AssistantTextIn
+from app.api.schemas import AssistantConfirmIn, AssistantTaskOut, AssistantTextIn, PromptMixIn, PromptMixOut
 from app.auth import current_user
 from app.db import get_session
 from app.events import bus
@@ -278,3 +278,16 @@ async def chat_dismiss(task_id: int, body: ChatDismissIn, user: User = Depends(c
     await _set_proposal(s, user, body.chat_id, task_id, "dismissed")
     await s.commit()
     return {"ok": True}
+
+
+@router.post("/recommend", response_model=PromptMixOut)
+async def recommend_by_prompt(body: PromptMixIn, user: User = Depends(current_user),
+                              s: AsyncSession = Depends(get_session, scope="function")):
+    from app.mixes.prompt_mix import build_prompt_mix
+
+    if not body.prompt.strip():
+        raise HTTPException(400, "Введите запрос для подбора")
+    validate_message_text(body.prompt)
+    out = await build_prompt_mix(s, user, body.prompt, limit=body.limit, use_llm=body.use_llm)
+    await s.commit()
+    return out

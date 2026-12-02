@@ -1701,6 +1701,61 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
     for (const msg of chat?.messages ?? []) if (msg.proposal?.task_id === Number(mm[1])) msg.proposal.state = mm[2] === 'confirm' ? 'confirmed' : 'dismissed';
     return send(res, 200, mm[2] === 'confirm' ? { ok: true, playlists_deleted: ['pl1'], tracks_deleted: 0 } : { ok: true }), true;
   }
+  if (p === '/api/assistant/recommend' && m === 'POST') {
+    const b = await readJson(req);
+    const prompt = String(b.prompt ?? '').trim();
+    const calm = /уч[её]б|спокой|чилл|study|calm|ambient/i.test(prompt);
+    const pool = libTracks.slice(0, 6).map((t, idx) => {
+      const info = libTrackOut(t);
+      return {
+        ref: `nd:${info.nd_song_id}`,
+        source: 'nd' as const,
+        id: info.nd_song_id,
+        title: info.title,
+        artist: info.artist,
+        artists: [info.artist],
+        album_title: info.album,
+        duration_s: info.duration_s,
+        cover_url: cover(info.album ?? info.artist),
+        cover_small_url: cover(info.album ?? info.artist, 250),
+        owned: true,
+        library_track_id: info.id,
+        nd_song_id: info.nd_song_id,
+        downloading: false,
+        genre: calm ? 'Ambient' : 'Electronic',
+        year: info.year,
+        score: Number((3.0 - idx * 0.25).toFixed(2)),
+        prompt_score: 2.1,
+        taste_score: Number((0.9 - idx * 0.25).toFixed(2)),
+        familiar: idx % 2 === 0,
+        reason: calm ? 'жанр Ambient · часто слушаете' : 'жанр Electronic · в ваших ♥',
+      };
+    });
+    return send(res, 200, {
+      prompt,
+      status: 'ok',
+      message: `Подобрано ${pool.length} треков из вашей библиотеки с учётом вкуса и истории прослушиваний.`,
+      model_status: 'local_fallback',
+      model_note: 'Мок-режим: использован локальный разбор запроса',
+      history_status: 'personalized',
+      criteria: {
+        genres: calm ? ['ambient', 'lo-fi', 'classical'] : ['electronic', 'rock'],
+        avoid_genres: [],
+        artists: [],
+        keywords: prompt ? [prompt.split(/\s+/)[0].toLowerCase()] : [],
+        mood: calm ? 'focus' : 'energetic',
+      },
+      tracks: pool,
+      comparison: {
+        baseline_count: pool.length,
+        overlap_count: 2,
+        unique_to_prompt: pool.length - 2,
+        baseline_top_refs: pool.slice(0, 2).map((t) => t.ref),
+        summary: `С обычным миксом по библиотеке совпало 2 из ${pool.length} треков (67% под запрос).`,
+      },
+      cost_usd: 0,
+    }), true;
+  }
   if (p === '/api/assistant/tasks' && m === 'GET') return send(res, 200, tasks.map((t) => ({ ...t, rows: [] }))), true;
   mm = p.match(/^\/api\/assistant\/tasks\/(\d+)(\/confirm)?$/);
   if (mm) {

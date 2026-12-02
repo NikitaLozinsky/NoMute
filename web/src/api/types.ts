@@ -747,6 +747,57 @@ export interface ChatConfirmOut {
   tracks_deleted: number;
 }
 
+export type PromptMood = 'calm' | 'focus' | 'energetic' | 'dark' | 'bright' | 'neutral';
+
+export interface PromptCriteria {
+  genres: string[];
+  avoid_genres: string[];
+  artists: string[];
+  keywords: string[];
+  mood: PromptMood;
+  min_duration_s?: number | null;
+  max_duration_s?: number | null;
+  year_from?: number | null;
+  year_to?: number | null;
+}
+
+export interface PromptMixIn {
+  prompt: string;
+  limit?: number;
+  use_llm?: boolean;
+}
+
+export interface PromptMixTrackOut extends TrackOut {
+  genre?: string | null;
+  year?: number | null;
+  score: number;
+  prompt_score: number;
+  taste_score: number;
+  familiar: boolean;
+  reason: string;
+}
+
+export interface PromptMixComparisonOut {
+  baseline_count: number;
+  overlap_count: number;
+  unique_to_prompt: number;
+  baseline_top_refs: string[];
+  summary: string;
+}
+
+export interface PromptMixOut {
+  prompt: string;
+  status: 'ok' | 'empty_library' | 'no_matches';
+  message: string;
+  model_status: 'llm' | 'local_fallback' | 'unconfigured' | 'unavailable';
+  model_note?: string | null;
+  history_status: 'personalized' | 'empty';
+  criteria: PromptCriteria;
+  tracks: PromptMixTrackOut[];
+  comparison?: PromptMixComparisonOut | null;
+  cost_usd: number;
+}
+
 // --- imports from music services ------------------------------------------------------------
 
 export type ImportMethod = 'device' | 'token' | 'profile' | 'file';

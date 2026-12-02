@@ -1,40 +1,59 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { Icon } from '../components/Icon';
-import { Empty, ErrorState, IconButton, Loading, PageHeader, cx } from '../components/ui';
+import { Empty, ErrorState, IconButton, Loading, PageHeader, Segmented, cx } from '../components/ui';
 import { AssistantChat, currentChatId, forgetChat, newChat } from './AssistantChat';
+import { AssistantRecommend } from './AssistantRecommend';
 import { assistantStatusLabel, fmtWhen } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import { Link, navigate } from '../lib/router';
 import { attempt, confirmDialog } from '../lib/ui';
 
-/** The assistant is a chat; `/assistant` without `?chat=` reopens the chat open last in this tab. */
+/** The assistant has two modes: chat and prompt-based library mix recommendations. */
 export function AssistantPage({ chatId }: { chatId: number | null }) {
   const reopen = chatId ? null : currentChatId();
+  const [tab, setTab] = useState<'chat' | 'recommend'>('chat');
 
   useEffect(() => {
-    if (reopen) navigate(`/assistant?chat=${reopen}`, { replace: true });
-  }, [reopen]);
+    if (chatId) setTab('chat');
+  }, [chatId]);
+
+  useEffect(() => {
+    if (reopen && tab === 'chat') navigate(`/assistant?chat=${reopen}`, { replace: true });
+  }, [reopen, tab]);
 
   return (
     <div>
       <PageHeader
         title="Ассистент"
         right={
-          <>
-            <IconButton icon="history" label="История чатов" onClick={() => navigate('/assistant/chats')} />
-            <IconButton
-              icon="plus"
-              label="Новый чат"
-              onClick={() => {
-                newChat();
-                navigate('/assistant');
-              }}
-            />
-          </>
+          tab === 'chat' ? (
+            <>
+              <IconButton icon="history" label="История чатов" onClick={() => navigate('/assistant/chats')} />
+              <IconButton
+                icon="plus"
+                label="Новый чат"
+                onClick={() => {
+                  newChat();
+                  navigate('/assistant');
+                }}
+              />
+            </>
+          ) : undefined
         }
       />
-      {!reopen && <AssistantChat chatId={chatId} />}
+      <div className="px-4 pb-2">
+        <Segmented
+          label="Режим ассистента"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'chat', label: 'Чат' },
+            { value: 'recommend', label: 'Подбор по вкусу' },
+          ]}
+        />
+      </div>
+      {tab === 'recommend' ? <AssistantRecommend /> : !reopen && <AssistantChat chatId={chatId} />}
     </div>
   );
 }

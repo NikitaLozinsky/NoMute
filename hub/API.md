@@ -483,6 +483,7 @@ and do not count as messages.
 | GET | `/api/assistant/tasks` | `AssistantTaskOut[]` (own tasks, newest first, rows omitted) |
 | GET | `/api/assistant/tasks/{id}` | `AssistantTaskOut` |
 | POST | `/api/assistant/tasks/{id}/confirm` | `AssistantConfirmIn` → `AssistantTaskOut` |
+| POST | `/api/assistant/recommend` | `PromptMixIn {prompt, limit?, use_llm?}` → `PromptMixOut`: extracts verifiable criteria (`PromptCriteria`, via `LLMClient` with local rule fallback when unconfigured/unavailable), filters & ranks available library tracks using personal taste history (`build_profile`), compares with a baseline taste mix, and returns preview tracks before queuing |
 
 Task statuses: `queued, extracting, resolving, awaiting_confirmation, confirmed, done, failed`.
 Row statuses: `owned` (already in library), `auto` (confident, pre-selected), `confirm` (pick one of `options`), `not_found` (manual input).

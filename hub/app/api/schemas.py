@@ -636,6 +636,55 @@ class AssistantTextIn(BaseModel):
     url: str | None = None
 
 
+class PromptCriteria(BaseModel):
+    genres: list[str] = []
+    avoid_genres: list[str] = []
+    artists: list[str] = []
+    keywords: list[str] = []
+    mood: Literal["calm", "focus", "energetic", "dark", "bright", "neutral"] = "neutral"
+    min_duration_s: int | None = None
+    max_duration_s: int | None = None
+    year_from: int | None = None
+    year_to: int | None = None
+
+
+class PromptMixIn(BaseModel):
+    prompt: str = Field(min_length=1, max_length=5000)
+    limit: int = Field(default=20, ge=1, le=50)
+    use_llm: bool = True
+
+
+class PromptMixTrackOut(TrackOut):
+    genre: str | None = None
+    year: int | None = None
+    score: float = 0.0
+    prompt_score: float = 0.0
+    taste_score: float = 0.0
+    familiar: bool = False
+    reason: str = ""
+
+
+class PromptMixComparisonOut(BaseModel):
+    baseline_count: int = 0
+    overlap_count: int = 0
+    unique_to_prompt: int = 0
+    baseline_top_refs: list[str] = []
+    summary: str = ""
+
+
+class PromptMixOut(BaseModel):
+    prompt: str
+    status: Literal["ok", "empty_library", "no_matches"]
+    message: str
+    model_status: Literal["llm", "local_fallback", "unconfigured", "unavailable"]
+    model_note: str | None = None
+    history_status: Literal["personalized", "empty"]
+    criteria: PromptCriteria
+    tracks: list[PromptMixTrackOut] = []
+    comparison: PromptMixComparisonOut | None = None
+    cost_usd: float = 0.0
+
+
 # --- imports from music services ----------------------------------------------------------
 
 ImportSource = Literal["yandex", "spotify"]

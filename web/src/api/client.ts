@@ -48,6 +48,8 @@ import type {
   NdHomeOut,
   NdLikedOut,
   ProviderSearchOut,
+  PromptMixIn,
+  PromptMixOut,
   RegisterIn,
   AuthOptionsOut,
   EmailCodeOut,
@@ -462,6 +464,8 @@ export const api = {
   chats: (signal?: AbortSignal) => request<ChatBriefOut[]>('GET', '/api/assistant/chats', { signal }),
   savedChat: (id: number, signal?: AbortSignal) => request<ChatSavedOut>('GET', `/api/assistant/chats/${id}`, { signal }),
   deleteChat: (id: number) => request<OkOut>('DELETE', `/api/assistant/chats/${id}`),
+  recommendByPrompt: (body: PromptMixIn, signal?: AbortSignal) =>
+    request<PromptMixOut>('POST', '/api/assistant/recommend', { json: body, signal }),
 
   // Stage 2 Java Server endpoints
   serverConnect: (signal?: AbortSignal) => request<import('./types').ServerConnectInfo>('GET', '/api/server/connect', { signal }),
