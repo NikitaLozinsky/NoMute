@@ -176,8 +176,12 @@ public class NavidromeSubsonicClient {
         return out.toString();
     }
 
-    private HttpRequest request(UserCredentials user, String endpoint, Map<String, String> params) {
-        Map<String, String> query = new LinkedHashMap<>();
+    private HttpRequest request(UserCredentials user, String endpoint, Map<String, ?> params) {
+        return request(user, endpoint, params, false);
+    }
+
+    private HttpRequest request(UserCredentials user, String endpoint, Map<String, ?> params, boolean form) {
+        Map<String, Object> query = new LinkedHashMap<>();
         String salt = randomHex(8);
         query.put("u", user.username());
         query.put("t", md5Hex(user.password() + salt));
@@ -186,21 +190,35 @@ public class NavidromeSubsonicClient {
         query.put("c", CLIENT_NAME);
         query.put("f", "json");
         query.putAll(params);
-        StringBuilder url = new StringBuilder(trimSlash(props.navidromeUrl())).append("/rest/").append(endpoint).append('?');
+        StringBuilder encoded = new StringBuilder();
         for (var entry : query.entrySet()) {
-            if (url.charAt(url.length() - 1) != '?') url.append('&');
-            url.append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8)).append('=')
-                    .append(URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8));
+            var values = entry.getValue() instanceof Iterable<?> items ? items : List.of(entry.getValue());
+            for (Object value : values) {
+                if (!encoded.isEmpty()) encoded.append('&');
+                encoded.append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8)).append('=')
+                        .append(URLEncoder.encode(value.toString(), StandardCharsets.UTF_8));
+            }
         }
-        return HttpRequest.newBuilder(URI.create(url.toString())).timeout(Duration.ofSeconds(30)).GET().build();
+        String url = trimSlash(props.navidromeUrl()) + "/rest/" + endpoint;
+        var builder = HttpRequest.newBuilder(URI.create(url + (form ? "" : "?" + encoded))).timeout(Duration.ofSeconds(30));
+        // Commands use POST: large lists must not hit URI limits or be retried as idempotent GETs.
+        return form ? builder.header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(encoded.toString())).build() : builder.GET().build();
     }
 
-    JsonNode call(UserCredentials user, String endpoint, Map<String, String> params) {
+    JsonNode call(UserCredentials user, String endpoint, Map<String, ?> params) {
         return call(user, endpoint, params, "Не найдено в библиотеке");
     }
 
-    JsonNode call(UserCredentials user, String endpoint, Map<String, String> params, String notFound) {
-        HttpRequest req = request(user, endpoint, params);
+    JsonNode call(UserCredentials user, String endpoint, Map<String, ?> params, String notFound) {
+        return exchange(request(user, endpoint, params), notFound);
+    }
+
+    JsonNode command(UserCredentials user, String endpoint, Map<String, ?> params, String notFound) {
+        return exchange(request(user, endpoint, params, true), notFound);
+    }
+
+    private JsonNode exchange(HttpRequest req, String notFound) {
         HttpResponse<String> response;
         try {
             response = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));

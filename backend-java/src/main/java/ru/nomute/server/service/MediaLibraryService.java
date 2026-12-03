@@ -72,6 +72,57 @@ public class MediaLibraryService {
         return out;
     }
 
+    public ObjectNode createPlaylist(HttpServletRequest request, byte[] body) {
+        String name = stripPlaylistName(sessions.playlistInput(request, "create", body).path("name").asText());
+        var user = sessions.requireUser(request);
+        if (name.isEmpty()) throw new HubApiException(HttpStatus.BAD_REQUEST, "Введите название");
+        try {
+            JsonNode playlist = nd.command(user, "createPlaylist", Map.of("name", name), "Плейлист не найден").path("playlist");
+            if (!playlist.path("id").isTextual()) throw new HubApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Внутренняя ошибка сервера");
+            return playlistOut(playlist);
+        } catch (HubApiException ex) {
+            throw new HubApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Внутренняя ошибка сервера");
+        }
+    }
+
+    public Map<String, Object> addPlaylistTracks(HttpServletRequest request, String id, byte[] body) {
+        JsonNode input = sessions.playlistInput(request, "add", body);
+        var user = sessions.requireUser(request);
+        List<String> ids = new ArrayList<>();
+        input.path("song_ids").forEach(x -> ids.add(x.asText()));
+        if (ids.isEmpty()) throw new HubApiException(HttpStatus.BAD_REQUEST, "Эти треки ещё не появились в Navidrome");
+        try {
+            nd.command(user, "updatePlaylist", Map.of("playlistId", id, "songIdToAdd", ids), "Плейлист не найден");
+        } catch (HubApiException ex) {
+            throw new HubApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Внутренняя ошибка сервера");
+        }
+        return Map.of("ok", true, "added", ids.size());
+    }
+
+    public Map<String, Boolean> removePlaylistTracks(HttpServletRequest request, String id, byte[] body) {
+        JsonNode input = sessions.playlistInput(request, "remove", body);
+        var user = sessions.requireUser(request);
+        var indexes = new java.util.TreeSet<java.math.BigInteger>();
+        input.path("indexes").forEach(x -> indexes.add(x.bigIntegerValue()));
+        nd.command(user, "updatePlaylist", Map.of("playlistId", id, "songIndexToRemove", indexes), "Плейлист не найден");
+        return Map.of("ok", true);
+    }
+
+    public Map<String, Boolean> deletePlaylist(HttpServletRequest request, String id) {
+        var user = sessions.requireUser(request);
+        nd.command(user, "deletePlaylist", Map.of("id", id), "Плейлист не найден");
+        return Map.of("ok", true);
+    }
+
+    private static String stripPlaylistName(String value) {
+        int start = 0, end = value.length();
+        while (start < end && playlistSpace(value.codePointAt(start))) start += Character.charCount(value.codePointAt(start));
+        while (end > start && playlistSpace(value.codePointBefore(end))) end -= Character.charCount(value.codePointBefore(end));
+        return value.substring(start, end);
+    }
+
+    private static boolean playlistSpace(int cp) { return cp == 0x85 || Character.isWhitespace(cp) || Character.isSpaceChar(cp); }
+
     private ObjectNode playlistOut(JsonNode p) {
         ObjectNode out = mapper.createObjectNode();
         out.put("id", p.path("id").asText());

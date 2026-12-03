@@ -1,0 +1,1024 @@
+[
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": {},
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body",
+            "name"
+          ],
+          "msg": "Field required",
+          "input": {}
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body",
+            "name"
+          ],
+          "msg": "Field required",
+          "input": {}
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": {
+      "name": null
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "string_type",
+          "loc": [
+            "body",
+            "name"
+          ],
+          "msg": "Input should be a valid string",
+          "input": null
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "string_type",
+          "loc": [
+            "body",
+            "name"
+          ],
+          "msg": "Input should be a valid string",
+          "input": null
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": {
+      "name": 1
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "string_type",
+          "loc": [
+            "body",
+            "name"
+          ],
+          "msg": "Input should be a valid string",
+          "input": 1
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "string_type",
+          "loc": [
+            "body",
+            "name"
+          ],
+          "msg": "Input should be a valid string",
+          "input": 1
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": [],
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "model_attributes_type",
+          "loc": [
+            "body"
+          ],
+          "msg": "Input should be a valid dictionary or object to extract fields from",
+          "input": []
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "model_attributes_type",
+          "loc": [
+            "body"
+          ],
+          "msg": "Input should be a valid dictionary or object to extract fields from",
+          "input": []
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": 7,
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "model_attributes_type",
+          "loc": [
+            "body"
+          ],
+          "msg": "Input should be a valid dictionary or object to extract fields from",
+          "input": 7
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "model_attributes_type",
+          "loc": [
+            "body"
+          ],
+          "msg": "Input should be a valid dictionary or object to extract fields from",
+          "input": 7
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": null,
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body"
+          ],
+          "msg": "Field required",
+          "input": null
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body"
+          ],
+          "msg": "Field required",
+          "input": null
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": {
+      "name": " \t\n  "
+    },
+    "status": 400,
+    "expected": {
+      "detail": "Введите название"
+    },
+    "input_status": 200,
+    "input": {
+      "name": " \t\n  "
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": {
+      "name": "  Дорога & Friends?  "
+    },
+    "status": 200,
+    "expected": {
+      "id": "created",
+      "name": "Дорога & Friends?",
+      "song_count": 0,
+      "duration_s": 0,
+      "cover_art": null
+    },
+    "input_status": 200,
+    "input": {
+      "name": "  Дорога & Friends?  "
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {},
+    "status": 400,
+    "expected": {
+      "detail": "Эти треки ещё не появились в Navidrome"
+    },
+    "input_status": 200,
+    "input": {
+      "song_ids": []
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {
+      "song_ids": null
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "list_type",
+          "loc": [
+            "body",
+            "song_ids"
+          ],
+          "msg": "Input should be a valid list",
+          "input": null
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "list_type",
+          "loc": [
+            "body",
+            "song_ids"
+          ],
+          "msg": "Input should be a valid list",
+          "input": null
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {
+      "song_ids": [
+        1,
+        null
+      ]
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "string_type",
+          "loc": [
+            "body",
+            "song_ids",
+            0
+          ],
+          "msg": "Input should be a valid string",
+          "input": 1
+        },
+        {
+          "type": "string_type",
+          "loc": [
+            "body",
+            "song_ids",
+            1
+          ],
+          "msg": "Input should be a valid string",
+          "input": null
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "string_type",
+          "loc": [
+            "body",
+            "song_ids",
+            0
+          ],
+          "msg": "Input should be a valid string",
+          "input": 1
+        },
+        {
+          "type": "string_type",
+          "loc": [
+            "body",
+            "song_ids",
+            1
+          ],
+          "msg": "Input should be a valid string",
+          "input": null
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {
+      "library_track_ids": [
+        1.2,
+        "bad",
+        null
+      ]
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "int_from_float",
+          "loc": [
+            "body",
+            "library_track_ids",
+            0
+          ],
+          "msg": "Input should be a valid integer, got a number with a fractional part",
+          "input": 1.2
+        },
+        {
+          "type": "int_parsing",
+          "loc": [
+            "body",
+            "library_track_ids",
+            1
+          ],
+          "msg": "Input should be a valid integer, unable to parse string as an integer",
+          "input": "bad"
+        },
+        {
+          "type": "int_type",
+          "loc": [
+            "body",
+            "library_track_ids",
+            2
+          ],
+          "msg": "Input should be a valid integer",
+          "input": null
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "int_from_float",
+          "loc": [
+            "body",
+            "library_track_ids",
+            0
+          ],
+          "msg": "Input should be a valid integer, got a number with a fractional part",
+          "input": 1.2
+        },
+        {
+          "type": "int_parsing",
+          "loc": [
+            "body",
+            "library_track_ids",
+            1
+          ],
+          "msg": "Input should be a valid integer, unable to parse string as an integer",
+          "input": "bad"
+        },
+        {
+          "type": "int_type",
+          "loc": [
+            "body",
+            "library_track_ids",
+            2
+          ],
+          "msg": "Input should be a valid integer",
+          "input": null
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {
+      "song_ids": "one"
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "list_type",
+          "loc": [
+            "body",
+            "song_ids"
+          ],
+          "msg": "Input should be a valid list",
+          "input": "one"
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "list_type",
+          "loc": [
+            "body",
+            "song_ids"
+          ],
+          "msg": "Input should be a valid list",
+          "input": "one"
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {
+      "song_ids": [
+        "same",
+        "same"
+      ],
+      "library_track_ids": [
+        1,
+        999,
+        1
+      ]
+    },
+    "status": 200,
+    "expected": {
+      "ok": true,
+      "added": 4
+    },
+    "input_status": 200,
+    "input": {
+      "song_ids": [
+        "same",
+        "same",
+        "ndK",
+        "ndK"
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {
+      "library_track_ids": [
+        "1.0",
+        true,
+        999
+      ]
+    },
+    "status": 200,
+    "expected": {
+      "ok": true,
+      "added": 2
+    },
+    "input_status": 200,
+    "input": {
+      "song_ids": [
+        "ndK",
+        "ndK"
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {
+      "library_track_ids": [
+        999
+      ]
+    },
+    "status": 400,
+    "expected": {
+      "detail": "Эти треки ещё не появились в Navidrome"
+    },
+    "input_status": 200,
+    "input": {
+      "song_ids": []
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/remove",
+    "method": "POST",
+    "body": {},
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body",
+            "indexes"
+          ],
+          "msg": "Field required",
+          "input": {}
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body",
+            "indexes"
+          ],
+          "msg": "Field required",
+          "input": {}
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/remove",
+    "method": "POST",
+    "body": {
+      "indexes": null
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "list_type",
+          "loc": [
+            "body",
+            "indexes"
+          ],
+          "msg": "Input should be a valid list",
+          "input": null
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "list_type",
+          "loc": [
+            "body",
+            "indexes"
+          ],
+          "msg": "Input should be a valid list",
+          "input": null
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/remove",
+    "method": "POST",
+    "body": {
+      "indexes": []
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "too_short",
+          "loc": [
+            "body",
+            "indexes"
+          ],
+          "msg": "List should have at least 1 item after validation, not 0",
+          "input": [],
+          "ctx": {
+            "field_type": "List",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "too_short",
+          "loc": [
+            "body",
+            "indexes"
+          ],
+          "msg": "List should have at least 1 item after validation, not 0",
+          "input": [],
+          "ctx": {
+            "field_type": "List",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/remove",
+    "method": "POST",
+    "body": {
+      "indexes": [
+        null,
+        1.2,
+        "bad"
+      ]
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "int_type",
+          "loc": [
+            "body",
+            "indexes",
+            0
+          ],
+          "msg": "Input should be a valid integer",
+          "input": null
+        },
+        {
+          "type": "int_from_float",
+          "loc": [
+            "body",
+            "indexes",
+            1
+          ],
+          "msg": "Input should be a valid integer, got a number with a fractional part",
+          "input": 1.2
+        },
+        {
+          "type": "int_parsing",
+          "loc": [
+            "body",
+            "indexes",
+            2
+          ],
+          "msg": "Input should be a valid integer, unable to parse string as an integer",
+          "input": "bad"
+        }
+      ]
+    },
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "int_type",
+          "loc": [
+            "body",
+            "indexes",
+            0
+          ],
+          "msg": "Input should be a valid integer",
+          "input": null
+        },
+        {
+          "type": "int_from_float",
+          "loc": [
+            "body",
+            "indexes",
+            1
+          ],
+          "msg": "Input should be a valid integer, got a number with a fractional part",
+          "input": 1.2
+        },
+        {
+          "type": "int_parsing",
+          "loc": [
+            "body",
+            "indexes",
+            2
+          ],
+          "msg": "Input should be a valid integer, unable to parse string as an integer",
+          "input": "bad"
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/remove",
+    "method": "POST",
+    "body": {
+      "indexes": [
+        3,
+        1,
+        3,
+        0,
+        -1
+      ]
+    },
+    "status": 200,
+    "expected": {
+      "ok": true
+    },
+    "input_status": 200,
+    "input": {
+      "indexes": [
+        3,
+        1,
+        3,
+        0,
+        -1
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/remove",
+    "method": "POST",
+    "body": {
+      "indexes": [
+        "1.0",
+        true,
+        "2_0"
+      ]
+    },
+    "status": 200,
+    "expected": {
+      "ok": true
+    },
+    "input_status": 200,
+    "input": {
+      "indexes": [
+        1,
+        1,
+        20
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "body": {
+      "name": "Road"
+    },
+    "error_endpoint": "createPlaylist",
+    "error_code": 50,
+    "status": 500,
+    "expected": {
+      "detail": "Внутренняя ошибка сервера"
+    },
+    "input_status": 200,
+    "input": {
+      "name": "Road"
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/add",
+    "method": "POST",
+    "body": {
+      "song_ids": [
+        "one"
+      ]
+    },
+    "error_endpoint": "updatePlaylist",
+    "error_code": 50,
+    "status": 500,
+    "expected": {
+      "detail": "Внутренняя ошибка сервера"
+    },
+    "input_status": 200,
+    "input": {
+      "song_ids": [
+        "one"
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/remove",
+    "method": "POST",
+    "body": {
+      "indexes": [
+        0
+      ]
+    },
+    "error_endpoint": "updatePlaylist",
+    "error_code": 50,
+    "status": 403,
+    "expected": {
+      "detail": "Нет прав на это в библиотеке"
+    },
+    "input_status": 200,
+    "input": {
+      "indexes": [
+        0
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1/remove",
+    "method": "POST",
+    "body": {
+      "indexes": [
+        0
+      ]
+    },
+    "error_endpoint": "updatePlaylist",
+    "error_code": 70,
+    "status": 404,
+    "expected": {
+      "detail": "Плейлист не найден"
+    },
+    "input_status": 200,
+    "input": {
+      "indexes": [
+        0
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists/pl1",
+    "method": "DELETE",
+    "body": null,
+    "error_endpoint": "deletePlaylist",
+    "error_code": 70,
+    "status": 404,
+    "expected": {
+      "detail": "Плейлист не найден"
+    }
+  },
+  {
+    "path": "/api/playlists/pl1",
+    "method": "DELETE",
+    "body": null,
+    "error_endpoint": "deletePlaylist",
+    "error_code": 40,
+    "status": 502,
+    "expected": {
+      "detail": "Navidrome: failed"
+    }
+  },
+  {
+    "path": "/api/playlists/pl1",
+    "method": "DELETE",
+    "body": null,
+    "status": 200,
+    "expected": {
+      "ok": true
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "raw": "{",
+    "content_type": "application/json",
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "json_invalid",
+          "loc": [
+            "body",
+            1
+          ],
+          "msg": "JSON decode error",
+          "input": {},
+          "ctx": {
+            "error": "Expecting property name enclosed in double quotes"
+          }
+        }
+      ]
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "json_invalid",
+          "loc": [
+            "body",
+            1
+          ],
+          "msg": "JSON decode error",
+          "input": {},
+          "ctx": {
+            "error": "Expecting property name enclosed in double quotes"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "raw": "{\"name\":}",
+    "content_type": "application/json",
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "json_invalid",
+          "loc": [
+            "body",
+            8
+          ],
+          "msg": "JSON decode error",
+          "input": {},
+          "ctx": {
+            "error": "Expecting value"
+          }
+        }
+      ]
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "json_invalid",
+          "loc": [
+            "body",
+            8
+          ],
+          "msg": "JSON decode error",
+          "input": {},
+          "ctx": {
+            "error": "Expecting value"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "raw": "{\"name\":\"Road\"}",
+    "content_type": "text/plain",
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "model_attributes_type",
+          "loc": [
+            "body"
+          ],
+          "msg": "Input should be a valid dictionary or object to extract fields from",
+          "input": "{\"name\":\"Road\"}"
+        }
+      ]
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "model_attributes_type",
+          "loc": [
+            "body"
+          ],
+          "msg": "Input should be a valid dictionary or object to extract fields from",
+          "input": "{\"name\":\"Road\"}"
+        }
+      ]
+    }
+  },
+  {
+    "path": "/api/playlists",
+    "method": "POST",
+    "raw": "null",
+    "content_type": "application/json",
+    "input_status": 422,
+    "input": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body"
+          ],
+          "msg": "Field required",
+          "input": null
+        }
+      ]
+    },
+    "status": 422,
+    "expected": {
+      "detail": [
+        {
+          "type": "missing",
+          "loc": [
+            "body"
+          ],
+          "msg": "Field required",
+          "input": null
+        }
+      ]
+    }
+  }
+]

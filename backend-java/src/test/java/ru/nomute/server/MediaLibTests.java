@@ -33,14 +33,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MediaLibTests {
     static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
     static final com.fasterxml.jackson.databind.JsonNode FIXTURE;
+    static final com.fasterxml.jackson.databind.JsonNode WRITE_CASES;
     static {
         try (var in = MediaLibTests.class.getResourceAsStream("/medialib/liked.json")) {
             FIXTURE = JSON.readTree(in);
+        } catch (IOException ex) { throw new ExceptionInInitializerError(ex); }
+        try (var in = MediaLibTests.class.getResourceAsStream("/medialib/playlist-writes.json")) {
+            WRITE_CASES = JSON.readTree(in);
         } catch (IOException ex) { throw new ExceptionInInitializerError(ex); }
     }
     static final java.util.concurrent.atomic.AtomicReference<String> CONTEXT_MODE = new java.util.concurrent.atomic.AtomicReference<>("ok");
     static HttpServer hub;
     static HttpServer nd;
+    static final java.util.concurrent.atomic.AtomicReference<String> TRACKS_MODE = new java.util.concurrent.atomic.AtomicReference<>("ok");
+    static final java.util.concurrent.atomic.AtomicReference<String> MUTATION_MODE = new java.util.concurrent.atomic.AtomicReference<>("");
+    static final List<Map<String, List<String>>> queryValues = new CopyOnWriteArrayList<>();
     static final List<Map<String, String>> calls = new CopyOnWriteArrayList<>();
     static final Cookie SESSION = new Cookie("hm_session", "valid");
     static final String ALBUMS = """
@@ -72,13 +79,47 @@ class MediaLibTests {
             if ("expired".equals(mode)) { json(ex, 401, "{\"detail\":\"Сессия истекла, войдите снова\"}"); return; }
             json(ex, 200, "bad".equals(mode) ? "{}" : FIXTURE.path("context").toString());
         });
+        hub.createContext("/internal/playlist-input", ex -> {
+            assertEquals("test-internal-key", ex.getRequestHeaders().getFirst("X-NoMute-Internal-Key"));
+            assertEquals("POST", ex.getRequestMethod());
+            if (!"hm_session=valid".equals(ex.getRequestHeaders().getFirst("Cookie"))) {
+                String detail = "hm_session=expired".equals(ex.getRequestHeaders().getFirst("Cookie"))
+                        ? "Сессия истекла, войдите снова" : "Требуется вход";
+                json(ex, 401, JSON.createObjectNode().put("detail", detail).toString()); return;
+            }
+            String mode = TRACKS_MODE.get();
+            if ("down".equals(mode)) { ex.close(); return; }
+            if ("expired".equals(mode)) { json(ex, 401, "{\"detail\":\"Сессия истекла, войдите снова\"}"); return; }
+            if ("bad".equals(mode)) { json(ex, 200, "{\"song_ids\":[null]}"); return; }
+            String operation = ex.getRequestURI().getPath().substring("/internal/playlist-input/".length());
+            String raw = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            com.fasterxml.jackson.databind.JsonNode payload;
+            try { payload = raw.isEmpty() ? JSON.nullNode() : JSON.readTree(raw); }
+            catch (IOException ignored) { payload = JSON.nullNode(); }
+            var ordered = new java.util.ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+            WRITE_CASES.forEach(ordered::add);
+            ordered.sort(java.util.Comparator.comparing((com.fasterxml.jackson.databind.JsonNode c) -> c.has("raw")).reversed());
+            for (var c : ordered) {
+                if (!"POST".equals(c.path("method").asText())) continue;
+                String op = c.path("path").asText().equals("/api/playlists") ? "create" : c.path("path").asText().replaceAll(".*/", "");
+                boolean match = c.has("raw") ? raw.equals(c.path("raw").asText())
+                        && c.path("content_type").asText().equals(ex.getRequestHeaders().getFirst("Content-Type"))
+                        : c.path("body").equals(payload);
+                if (operation.equals(op) && match) { json(ex, c.path("input_status").asInt(), c.path("input").toString()); return; }
+            }
+            if ("remove".equals(operation) && payload.path("indexes").size() > 500) {
+                json(ex, 422, "{\"detail\":[]}"); return;
+            }
+            if ("add".equals(operation)) {
+                var out = JSON.createObjectNode();
+                var ids = out.putArray("song_ids");
+                payload.path("song_ids").forEach(ids::add);
+                for (var id : payload.path("library_track_ids")) if (id.asInt() == 1) ids.add("ndK");
+                json(ex, 200, out.toString());
+            } else json(ex, 200, payload.toString());
+        });
         // Public Hub routes deliberately fail: migrated routes must never use the proxy.
         hub.createContext("/api/", ex -> json(ex, 500, "{}"));
-        hub.createContext("/api/playlists", ex -> {
-            assertEquals("hm_session=valid", ex.getRequestHeaders().getFirst("Cookie"));
-            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            json(ex, 200, JSON.createObjectNode().put("method", ex.getRequestMethod()).put("body", body).toString());
-        });
         hub.start();
         nd = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         nd.createContext("/rest/", MediaLibTests::subsonic);
@@ -93,13 +134,25 @@ class MediaLibTests {
 
     static void subsonic(HttpExchange ex) throws IOException {
         var q = new HashMap<String, String>();
-        for (String pair : ex.getRequestURI().getRawQuery().split("&")) {
+        var multi = new HashMap<String, List<String>>();
+        boolean command = "POST".equals(ex.getRequestMethod());
+        String encoded = command ? new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)
+                : ex.getRequestURI().getRawQuery();
+        if (command) {
+            assertNull(ex.getRequestURI().getRawQuery(), "Credentials and songs belong in the form body");
+            assertEquals("application/x-www-form-urlencoded", ex.getRequestHeaders().getFirst("Content-Type"));
+        }
+        for (String pair : encoded.split("&")) {
             String[] kv = pair.split("=", 2);
-            q.put(kv[0], URLDecoder.decode(kv[1], StandardCharsets.UTF_8));
+            String value = URLDecoder.decode(kv[1], StandardCharsets.UTF_8);
+            q.put(kv[0], value);
+            multi.computeIfAbsent(kv[0], ignored -> new java.util.ArrayList<>()).add(value);
         }
         String method = ex.getRequestURI().getPath().substring("/rest/".length());
         q.put("method", method);
+        q.put("httpMethod", ex.getRequestMethod());
         calls.add(q);
+        queryValues.add(multi);
         try {
             String token = HexFormat.of().formatHex(MessageDigest.getInstance("MD5")
                     .digest(("test-password" + q.get("s")).getBytes(StandardCharsets.UTF_8)));
@@ -108,6 +161,14 @@ class MediaLibTests {
                 return;
             }
         } catch (Exception e) { throw new IOException(e); }
+        String mutation = MUTATION_MODE.get();
+        if (mutation.endsWith(":" + method)) {
+            String code = mutation.substring(0, mutation.indexOf(':'));
+            if ("down".equals(code)) { ex.close(); return; }
+            if ("http".equals(code)) { json(ex, 503, "{}"); return; }
+            json(ex, 200, "{\"subsonic-response\":{\"status\":\"failed\",\"error\":{\"code\":" + code + ",\"message\":\"failed\"}}}");
+            return;
+        }
         String id = q.get("id");
         if ("down".equals(id)) { ex.close(); return; }
         if ("http-error".equals(id)) { json(ex, 503, "{}"); return; }
@@ -137,6 +198,8 @@ class MediaLibTests {
             return;
         }
         String body = switch (method) {
+            case "createPlaylist" -> "\"playlist\":" + JSON.createObjectNode().put("id", "created").put("name", q.get("name"));
+            case "updatePlaylist", "deletePlaylist" -> "\"unused\":true";
             case "getPlaylists" -> "\"playlists\":{\"playlist\":" + FIXTURE.path("playlists") + "}";
             case "getPlaylist" -> "\"playlist\":" + ("missing".equals(id) ? "{}" : FIXTURE.path("playlist").toString());
             case "getAlbum" -> "\"album\":" + ("missing".equals(id) ? "{}" : FIXTURE.path("album").toString());
@@ -312,23 +375,115 @@ class MediaLibTests {
     }
 
     @Test
-    void playlistMutationsStillGoThroughHubProxy() throws Exception {
+    void playlistWritesMatchStandaloneHubGoldenContract() throws Exception {
+
+        try {
+            for (var c : WRITE_CASES) {
+                MUTATION_MODE.set(c.has("error_code") ? c.path("error_code").asText() + ":" + c.path("error_endpoint").asText() : "");
+                var builder = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .request(org.springframework.http.HttpMethod.valueOf(c.path("method").asText()), c.path("path").asText())
+                        .cookie(SESSION).contentType("application/json");
+                if (c.has("raw")) builder.contentType(c.path("content_type").asText()).content(c.path("raw").asText());
+                else if (!c.path("body").isNull()) builder.content(c.path("body").toString());
+                var result = mvc.perform(builder).andExpect(status().is(c.path("status").asInt()))
+                        .andExpect(header().string("X-Hub-Handler", org.hamcrest.Matchers.startsWith("Java :: PlaylistController.")))
+                        .andReturn();
+                assertEquals(c.path("expected"), JSON.readTree(result.getResponse().getContentAsByteArray()), c.toString());
+            }
+        } finally { MUTATION_MODE.set(""); }
+    }
+
+    @Test
+    void playlistWritesRetainRepeatedSongsSortedPositionsAndEncodedNames() throws Exception {
+        queryValues.clear();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/playlists/pl1/add")
+                .cookie(SESSION).contentType("application/json")
+                .content("{\"song_ids\":[\"a & b\",\"a & b\"],\"library_track_ids\":[1,999,1]}"))
+                .andExpect(status().isOk()).andExpect(content().json("{\"ok\":true,\"added\":4}", true));
+        assertEquals("POST", calls.getLast().get("httpMethod"));
+        assertEquals(List.of("a & b", "a & b", "ndK", "ndK"), queryValues.getLast().get("songIdToAdd"));
+        assertEquals(List.of("pl1"), queryValues.getLast().get("playlistId"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/playlists/pl1/remove")
+                .cookie(SESSION).contentType("application/json").content("{\"indexes\":[3,1,3,0,-1]}"))
+                .andExpect(status().isOk()).andExpect(content().json("{\"ok\":true}", true));
+        assertEquals(List.of("-1", "0", "1", "3"), queryValues.getLast().get("songIndexToRemove"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/playlists")
+                .cookie(SESSION).contentType("application/json").content("{\"name\":\"  Дорога & Friends?  \"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Дорога & Friends?"));
+        assertEquals(List.of("Дорога & Friends?"), queryValues.getLast().get("name"));
+    }
+
+    @Test
+    void largePlaylistAddUsesOnePostWithoutDroppingDuplicates() throws Exception {
+        var body = JSON.createObjectNode();
+        var ids = body.putArray("song_ids");
+        for (int i = 0; i < 1200; i++) ids.add("song-" + (i % 600));
+        calls.clear();
+        queryValues.clear();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/playlists/pl1/add")
+                .cookie(SESSION).contentType("application/json").content(body.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.added").value(1200));
+        assertEquals(1, calls.size());
+        assertEquals("POST", calls.getFirst().get("httpMethod"));
+        assertEquals(ids, JSON.valueToTree(queryValues.getFirst().get("songIdToAdd")));
+    }
+
+    @Test
+    void playlistWritesAuthenticateAndNeverMutateAfterContextFailure() throws Exception {
         for (String path : List.of("/api/playlists", "/api/playlists/pl1/add", "/api/playlists/pl1/remove")) {
-            var pending = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
-                    .cookie(SESSION).contentType("application/json").content("{\"name\":\"Road\"}"))
-                    .andExpect(request().asyncStarted()).andReturn();
-            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch(pending))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.method").value("POST"))
-                    .andExpect(jsonPath("$.body").value("{\"name\":\"Road\"}"));
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                    .contentType("application/json").content("{}"))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.detail").value("Требуется вход"));
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                    .cookie(new Cookie("hm_session", "expired")).contentType("application/json").content("{}"))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.detail").value("Сессия истекла, войдите снова"));
         }
-        var pending = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/playlists/pl1")
-                .cookie(SESSION)).andExpect(request().asyncStarted()).andReturn();
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch(pending))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.method").value("DELETE"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/playlists/pl1"))
+                .andExpect(status().isUnauthorized());
+        try {
+            for (String mode : List.of("down", "bad", "expired")) {
+                TRACKS_MODE.set(mode);
+                calls.clear();
+                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/playlists/pl1/add")
+                        .cookie(SESSION).contentType("application/json").content("{\"song_ids\":[\"ready\"],\"library_track_ids\":[1]}"))
+                        .andExpect(status().is("expired".equals(mode) ? 401 : 502));
+                assertTrue(calls.isEmpty(), "A failed resolution must not append even the ready songs");
+            }
+        } finally { TRACKS_MODE.set("ok"); }
+    }
+
+    @Test
+    void playlistRemoveLimitsAndTransportErrorsPreserveContract() throws Exception {
+        for (int count : List.of(500, 501)) {
+            var body = JSON.createObjectNode();
+            var indexes = body.putArray("indexes");
+            for (int i = 0; i < count; i++) indexes.add(i);
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/playlists/pl1/remove")
+                    .cookie(SESSION).contentType("application/json").content(body.toString()))
+                    .andExpect(status().is(count == 500 ? 200 : 422));
+        }
+        try {
+            for (String mode : List.of("down", "http")) {
+                for (String operation : List.of("createPlaylist", "updatePlaylist", "deletePlaylist")) {
+                    MUTATION_MODE.set(mode + ":" + operation);
+                    String path = "createPlaylist".equals(operation) ? "/api/playlists" : "/api/playlists/pl1";
+                    var builder = "deletePlaylist".equals(operation)
+                            ? org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path)
+                            : org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path + ("updatePlaylist".equals(operation) ? "/remove" : ""))
+                                    .contentType("application/json").content("createPlaylist".equals(operation) ? "{\"name\":\"Road\"}" : "{\"indexes\":[0]}");
+                    mvc.perform(builder.cookie(SESSION)).andExpect(status().is("createPlaylist".equals(operation) ? 500 : 502))
+                            .andExpect(jsonPath("$.detail").isString());
+                }
+            }
+        } finally { MUTATION_MODE.set(""); }
     }
 
     @Test
     void internalDataBoundaryIsNotPubliclyRouted() throws Exception {
+        mvc.perform(get("/internal/playlist-input/add")).andExpect(status().isNotFound());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/internal/playlist-input/add")
+                .contentType("application/json").content("{\"library_track_ids\":[1]}"))
+                .andExpect(status().isNotFound());
         mvc.perform(get("/internal/library-context")).andExpect(status().isNotFound());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/internal/library-context")
                 .contentType("application/json").content("{}")).andExpect(status().isNotFound());
