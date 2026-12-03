@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import ru.nomute.server.config.NoMuteProperties;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,11 +29,24 @@ public class MediaLibraryService {
     private final NavidromeSubsonicClient nd;
     private final HubSessionService sessions;
     private final ObjectMapper mapper;
+    private final NoMuteProperties props;
+    private final FavoriteService favorites;
+    private final FavoriteStoreService favoriteStore;
 
-    public MediaLibraryService(NavidromeSubsonicClient nd, HubSessionService sessions, ObjectMapper mapper) {
+    public MediaLibraryService(
+            NavidromeSubsonicClient nd,
+            HubSessionService sessions,
+            ObjectMapper mapper,
+            NoMuteProperties props,
+            FavoriteService favorites,
+            FavoriteStoreService favoriteStore
+    ) {
         this.nd = nd;
         this.sessions = sessions;
         this.mapper = mapper;
+        this.props = props;
+        this.favorites = favorites;
+        this.favoriteStore = favoriteStore;
     }
 
     public ObjectNode album(HttpServletRequest request, String id) {
@@ -73,8 +87,11 @@ public class MediaLibraryService {
     }
 
     public ObjectNode createPlaylist(HttpServletRequest request, byte[] body) {
-        String name = stripPlaylistName(sessions.playlistInput(request, "create", body).path("name").asText());
         var user = sessions.requireUser(request);
+        String rawName = props.localAuthEnabled()
+                ? parsePlaylistCreateName(body)
+                : sessions.playlistInput(request, "create", body).path("name").asText();
+        String name = stripPlaylistName(rawName);
         if (name.isEmpty()) throw new HubApiException(HttpStatus.BAD_REQUEST, "Введите название");
         try {
             JsonNode playlist = nd.command(user, "createPlaylist", Map.of("name", name), "Плейлист не найден").path("playlist");
@@ -100,10 +117,14 @@ public class MediaLibraryService {
     }
 
     public Map<String, Boolean> removePlaylistTracks(HttpServletRequest request, String id, byte[] body) {
-        JsonNode input = sessions.playlistInput(request, "remove", body);
         var user = sessions.requireUser(request);
         var indexes = new java.util.TreeSet<java.math.BigInteger>();
-        input.path("indexes").forEach(x -> indexes.add(x.bigIntegerValue()));
+        if (props.localAuthEnabled()) {
+            indexes.addAll(parsePlaylistRemoveIndexes(body));
+        } else {
+            JsonNode input = sessions.playlistInput(request, "remove", body);
+            input.path("indexes").forEach(x -> indexes.add(x.bigIntegerValue()));
+        }
         nd.command(user, "updatePlaylist", Map.of("playlistId", id, "songIndexToRemove", indexes), "Плейлист не найден");
         return Map.of("ok", true);
     }
@@ -137,9 +158,17 @@ public class MediaLibraryService {
         var user = sessions.requireUser(request);
         JsonNode body = nd.call(user, "getStarred2", Map.of()).path("starred2");
         if (!body.isObject()) throw new HubApiException(HttpStatus.BAD_GATEWAY, "Navidrome: Incomplete getStarred2 response");
-        JsonNode context = sessions.libraryContext(request, body.path("song"), true);
+        JsonNode context;
+        ArrayNode localStates = null;
+        if (props.localFavoritesEnabled()) {
+            localStates = localStatesArray(user.id());
+            context = tryHubLibraryContext(request, body.path("song"), user.id());
+        } else {
+            context = sessions.libraryContext(request, body.path("song"), true);
+        }
+        JsonNode statesNode = localStates != null ? localStates : context.path("states");
         Map<String, JsonNode> decisions = new HashMap<>();
-        for (JsonNode state : context.path("states")) {
+        for (JsonNode state : statesNode) {
             for (JsonNode alias : state.path("aliases")) {
                 decisions.put(state.path("target_type").asText() + ":" + alias.asText(), state);
             }
@@ -163,7 +192,7 @@ public class MediaLibraryService {
             String ref = item.path("ref").asText();
             if (state(decisions, "track", ref, null) == null) pending.putIfAbsent(ref, item);
         }
-        for (JsonNode state : context.path("states")) {
+        for (JsonNode state : statesNode) {
             if (!"track".equals(state.path("target_type").asText()) || !state.path("liked").asBoolean()) continue;
             String ref = state.path("ref").asText("");
             if (ref.isEmpty() && !state.path("nd_id").asText("").isEmpty()) ref = "nd:" + state.path("nd_id").asText();
@@ -297,5 +326,106 @@ public class MediaLibraryService {
                 catch (DateTimeParseException invalid) { return null; }
             }
         }
+    }
+
+    private String parsePlaylistCreateName(byte[] body) {
+        try {
+            JsonNode root = FavoriteInputParser.parseObject(mapper, body);
+            List<Map<String, Object>> errors = new ArrayList<>();
+            JsonNode nameNode = root.get("name");
+            if (nameNode == null) {
+                errors.add(FavoriteInputParser.error("missing", List.of("body", "name"), "Field required"));
+            } else if (!nameNode.isTextual()) {
+                errors.add(FavoriteInputParser.error("string_type", List.of("body", "name"), "Input should be a valid string"));
+            }
+            if (!errors.isEmpty()) throw new FavoriteInputParser.ValidationFailure(errors);
+            return nameNode.asText();
+        } catch (FavoriteInputParser.ValidationFailure ex) {
+            throw new HubSessionService.InvalidPlaylistInput(mapper.valueToTree(ex.detail));
+        }
+    }
+
+    private List<java.math.BigInteger> parsePlaylistRemoveIndexes(byte[] body) {
+        try {
+            JsonNode root = FavoriteInputParser.parseObject(mapper, body);
+            List<Map<String, Object>> errors = new ArrayList<>();
+            JsonNode idxNode = root.get("indexes");
+            List<java.math.BigInteger> out = new ArrayList<>();
+            if (idxNode == null) {
+                errors.add(FavoriteInputParser.error("missing", List.of("body", "indexes"), "Field required"));
+            } else if (!idxNode.isArray()) {
+                errors.add(FavoriteInputParser.error("list_type", List.of("body", "indexes"), "Input should be a valid list"));
+            } else {
+                if (idxNode.isEmpty()) {
+                    errors.add(FavoriteInputParser.error("too_short", List.of("body", "indexes"), "List should have at least 1 item"));
+                } else if (idxNode.size() > 500) {
+                    errors.add(FavoriteInputParser.error("too_long", List.of("body", "indexes"), "List should have at most 500 items"));
+                }
+                for (int i = 0; i < idxNode.size(); i++) {
+                    JsonNode item = idxNode.get(i);
+                    if (!item.isIntegralNumber()) {
+                        errors.add(FavoriteInputParser.error("int_parsing", List.of("body", "indexes", i), "Input should be a valid integer"));
+                    } else {
+                        out.add(item.bigIntegerValue());
+                    }
+                }
+            }
+            if (!errors.isEmpty()) throw new FavoriteInputParser.ValidationFailure(errors);
+            return out;
+        } catch (FavoriteInputParser.ValidationFailure ex) {
+            throw new HubSessionService.InvalidPlaylistInput(mapper.valueToTree(ex.detail));
+        }
+    }
+
+    private ArrayNode localStatesArray(long userId) {
+        ArrayNode arr = mapper.createArrayNode();
+        for (FavoriteService.FoldedState st : favorites.snapshot(userId, null).values()) {
+            ObjectNode node = mapper.createObjectNode();
+            node.put("target_type", st.targetType());
+            node.put("liked", st.liked());
+            if (st.since() != null) node.put("since", st.since());
+            else node.putNull("since");
+            if (st.ref() != null) node.put("ref", st.ref());
+            else node.putNull("ref");
+            if (st.ndId() != null) node.put("nd_id", st.ndId());
+            else node.putNull("nd_id");
+            node.set("data", st.data());
+            ArrayNode aliases = node.putArray("aliases");
+            st.aliases().forEach(aliases::add);
+            arr.add(node);
+        }
+        return arr;
+    }
+
+    private ObjectNode tryHubLibraryContext(HttpServletRequest request, JsonNode songs, long userId) {
+        try {
+            JsonNode ctx = sessions.libraryContext(request, songs, true);
+            if (ctx.isObject()) return (ObjectNode) ctx;
+        } catch (HubApiException ex) {
+            if (ex.status() == HttpStatus.UNAUTHORIZED) throw ex;
+        }
+        // Fallback when Hub sidecar is unreachable in local-favorites cutover mode:
+        // populate local track links and pending import refs without failing the liked page.
+        ObjectNode fallback = mapper.createObjectNode();
+        ObjectNode tracks = fallback.putObject("tracks");
+        for (JsonNode song : songs) {
+            String songId = song.path("id").asText("");
+            if (songId.isEmpty()) continue;
+            var completed = favoriteStore.completeTrackIds(null, songId);
+            if (completed.ref() != null && completed.ref().startsWith("dz:")) {
+                ObjectNode tr = tracks.putObject(songId);
+                tr.put("deezer_track_id", completed.ref().substring(3));
+                tr.putNull("id");
+                tr.putNull("explicit");
+            }
+        }
+        ArrayNode pending = fallback.putArray("pending");
+        for (String ref : favoriteStore.pendingLikeRefs(userId)) {
+            ObjectNode item = pending.addObject();
+            item.put("ref", ref);
+            item.putObject("data");
+        }
+        fallback.putObject("cached");
+        return fallback;
     }
 }
