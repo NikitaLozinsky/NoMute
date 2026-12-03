@@ -103,10 +103,15 @@ public class MediaLibraryService {
     }
 
     public Map<String, Object> addPlaylistTracks(HttpServletRequest request, String id, byte[] body) {
-        JsonNode input = sessions.playlistInput(request, "add", body);
         var user = sessions.requireUser(request);
-        List<String> ids = new ArrayList<>();
-        input.path("song_ids").forEach(x -> ids.add(x.asText()));
+        List<String> ids;
+        if (props.localAuthEnabled() && props.localFavoritesEnabled()) {
+            ids = resolveLocalPlaylistAddIds(body);
+        } else {
+            JsonNode input = sessions.playlistInput(request, "add", body);
+            ids = new ArrayList<>();
+            input.path("song_ids").forEach(x -> ids.add(x.asText()));
+        }
         if (ids.isEmpty()) throw new HubApiException(HttpStatus.BAD_REQUEST, "Эти треки ещё не появились в Navidrome");
         try {
             nd.command(user, "updatePlaylist", Map.of("playlistId", id, "songIdToAdd", ids), "Плейлист не найден");
@@ -340,6 +345,41 @@ public class MediaLibraryService {
             }
             if (!errors.isEmpty()) throw new FavoriteInputParser.ValidationFailure(errors);
             return nameNode.asText();
+        } catch (FavoriteInputParser.ValidationFailure ex) {
+            throw new HubSessionService.InvalidPlaylistInput(mapper.valueToTree(ex.detail));
+        }
+    }
+
+    private List<String> resolveLocalPlaylistAddIds(byte[] body) {
+        try {
+            JsonNode root = FavoriteInputParser.parseObject(mapper, body);
+            List<Map<String, Object>> errors = new ArrayList<>();
+            List<String> songIds = FavoriteInputParser.stringList(root, "song_ids", errors);
+            List<Long> libraryTrackIds = new ArrayList<>();
+            JsonNode libNode = root.get("library_track_ids");
+            if (libNode != null && !libNode.isNull()) {
+                if (!libNode.isArray()) {
+                    errors.add(FavoriteInputParser.error("list_type", List.of("body", "library_track_ids"), "Input should be a valid list"));
+                } else {
+                    for (int i = 0; i < libNode.size(); i++) {
+                        JsonNode item = libNode.get(i);
+                        if (!item.isIntegralNumber()) {
+                            errors.add(FavoriteInputParser.error("int_parsing", List.of("body", "library_track_ids", i), "Input should be a valid integer"));
+                        } else {
+                            libraryTrackIds.add(item.asLong());
+                        }
+                    }
+                }
+            }
+            if (!errors.isEmpty()) throw new FavoriteInputParser.ValidationFailure(errors);
+
+            List<String> out = new ArrayList<>(songIds);
+            Map<Long, String> resolved = favoriteStore.resolveLibraryTrackIds(libraryTrackIds);
+            for (Long trackId : libraryTrackIds) {
+                String songId = resolved.get(trackId);
+                if (songId != null && !songId.isBlank()) out.add(songId);
+            }
+            return out;
         } catch (FavoriteInputParser.ValidationFailure ex) {
             throw new HubSessionService.InvalidPlaylistInput(mapper.valueToTree(ex.detail));
         }

@@ -166,6 +166,13 @@ public class FavoriteStoreService {
         jdbc.execute("CREATE INDEX IF NOT EXISTS ix_fav_import_prov_user ON favorite_import_provenance(user_id, target_type, pending_like)");
 
         jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS favorite_library_tracks (
+                    track_id INTEGER PRIMARY KEY,
+                    nd_song_id TEXT NOT NULL
+                )
+                """);
+
+        jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS fav_migrations (
                     id TEXT PRIMARY KEY,
                     completed_at TEXT NOT NULL
@@ -295,12 +302,14 @@ public class FavoriteStoreService {
                 String albumCol = tableExists(conn, "albums") ? "a.deezer_album_id" : "NULL";
                 try (Statement st = conn.createStatement();
                      ResultSet rs = st.executeQuery(
-                             "SELECT t.nd_song_id, t.deezer_track_id, " + albumCol + " AS dz_album " +
+                             "SELECT t.id AS track_id, t.nd_song_id, t.deezer_track_id, " + albumCol + " AS dz_album " +
                              "FROM tracks t " + albumJoin + " WHERE t.nd_song_id IS NOT NULL ORDER BY t.id DESC")) {
                     while (rs.next()) {
+                        long trackId = rs.getLong("track_id");
                         String songId = rs.getString("nd_song_id");
                         String dzTrack = rs.getString("deezer_track_id");
                         String dzAlbum = rs.getString("dz_album");
+                        upsertLibraryTrack(trackId, songId);
                         String ref = dzTrack != null && !dzTrack.isBlank() ? "dz:" + dzTrack : null;
                         if (ref != null || (dzAlbum != null && !dzAlbum.isBlank())) {
                             upsertTrackLink(ref, songId, dzAlbum);
@@ -388,6 +397,33 @@ public class FavoriteStoreService {
     }
 
     public record MigrationSummary(int subjectsCopied, int eventsCopied, int syncCopied) {}
+
+    public void upsertLibraryTrack(long trackId, String ndSongId) {
+        if (trackId <= 0 || ndSongId == null || ndSongId.isBlank()) return;
+        jdbc.update("""
+                INSERT INTO favorite_library_tracks (track_id, nd_song_id)
+                VALUES (?, ?)
+                ON CONFLICT(track_id) DO UPDATE SET nd_song_id = excluded.nd_song_id
+                """, trackId, ndSongId);
+    }
+
+    public Map<Long, String> resolveLibraryTrackIds(List<Long> trackIds) {
+        Map<Long, String> byId = new LinkedHashMap<>();
+        if (trackIds == null || trackIds.isEmpty()) return byId;
+        List<Long> distinct = trackIds.stream().distinct().toList();
+        for (int start = 0; start < distinct.size(); start += 500) {
+            List<Long> chunk = distinct.subList(start, Math.min(start + 500, distinct.size()));
+            String placeholders = String.join(",", java.util.Collections.nCopies(chunk.size(), "?"));
+            jdbc.query(
+                    "SELECT track_id, nd_song_id FROM favorite_library_tracks WHERE track_id IN (" + placeholders + ")",
+                    rs -> {
+                        byId.put(rs.getLong("track_id"), rs.getString("nd_song_id"));
+                    },
+                    chunk.toArray()
+            );
+        }
+        return byId;
+    }
 
     public void upsertTrackLink(String ref, String ndSongId, String deezerAlbumId) {
         if (ndSongId == null || ndSongId.isBlank()) return;

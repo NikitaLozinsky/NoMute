@@ -211,12 +211,22 @@ public class InternalFavoritesController {
         String ref = FavoriteInputParser.optionalString(root, "ref", List.of("body", "ref"), 1, 64, errors);
         String ndSongId = FavoriteInputParser.optionalString(root, "nd_song_id", List.of("body", "nd_song_id"), 1, 64, errors);
         String dzAlbumId = FavoriteInputParser.optionalString(root, "deezer_album_id", List.of("body", "deezer_album_id"), 1, 32, errors);
+        Long trackId = null;
+        JsonNode trackIdNode = root.get("track_id");
+        if (trackIdNode != null && !trackIdNode.isNull()) {
+            if (!trackIdNode.isIntegralNumber()) {
+                errors.add(FavoriteInputParser.error("int_parsing", List.of("body", "track_id"), "Input should be a valid integer"));
+            } else {
+                trackId = trackIdNode.asLong();
+            }
+        }
         if (ndSongId == null) {
             errors.add(FavoriteInputParser.error("missing", List.of("body", "nd_song_id"), "Field required"));
         }
         if (!errors.isEmpty()) throw new ValidationFailure(errors);
 
         store.upsertTrackLink(ref, ndSongId, dzAlbumId);
+        if (trackId != null) store.upsertLibraryTrack(trackId, ndSongId);
         return noStore(mapper.createObjectNode().put("ok", true));
     }
 

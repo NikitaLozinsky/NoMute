@@ -45,6 +45,10 @@ class InternalFavoritesTests {
             LEGACY_INPUT_CALLS.incrementAndGet();
             reply(ex, 500, "{\"detail\":\"must not call python create\"}");
         });
+        hub.createContext("/internal/playlist-input/add", ex -> {
+            LEGACY_INPUT_CALLS.incrementAndGet();
+            reply(ex, 500, "{\"detail\":\"must not call python add\"}");
+        });
         hub.createContext("/internal/playlist-input/remove", ex -> {
             LEGACY_INPUT_CALLS.incrementAndGet();
             reply(ex, 500, "{\"detail\":\"must not call python remove\"}");
@@ -104,7 +108,7 @@ class InternalFavoritesTests {
         mvc.perform(post("/internal/favorites/track-link")
                         .header("X-NoMute-Internal-Key", INTERNAL_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"ref\":\"dz:42\",\"nd_song_id\":\"nd-s1\",\"deezer_album_id\":\"420\"}"))
+                        .content("{\"ref\":\"dz:42\",\"nd_song_id\":\"nd-s1\",\"deezer_album_id\":\"420\",\"track_id\":501}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"));
 
@@ -179,6 +183,19 @@ class InternalFavoritesTests {
                 .andExpect(jsonPath("$.ok").value(true));
         mvc.perform(post("/api/playlists/pl-9/remove").cookie(session).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"indexes\":[]}"))
+                .andExpect(status().isUnprocessableEntity());
+
+        // Playlist add resolves library_track_ids locally without calling Python /internal/playlist-input/add
+        mvc.perform(post("/api/playlists/pl-9/add").cookie(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"song_ids\":[\"extra-1\"],\"library_track_ids\":[501,999,501]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.added").value(3));
+        mvc.perform(post("/api/playlists/pl-9/add").cookie(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"library_track_ids\":[999]}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/playlists/pl-9/add").cookie(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"library_track_ids\":[\"bad\"]}"))
                 .andExpect(status().isUnprocessableEntity());
 
         assertEquals(0, LEGACY_INPUT_CALLS.get());
