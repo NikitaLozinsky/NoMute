@@ -112,6 +112,42 @@ public class NavidromeSubsonicClient {
         return out;
     }
 
+    public JsonNode getStarred2(UserCredentials user) {
+        JsonNode body = call(user, "getStarred2", Map.of()).path("starred2");
+        if (!body.isObject()) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Navidrome: Incomplete getStarred2 response");
+        }
+        return body;
+    }
+
+    public JsonNode getSong(UserCredentials user, String songId) {
+        return call(user, "getSong", Map.of("id", songId)).path("song");
+    }
+
+    public JsonNode searchArtists(UserCredentials user, String query, int count) {
+        return call(user, "search3", Map.of("query", query, "songCount", 0, "artistCount", count))
+                .path("searchResult3").path("artist");
+    }
+
+    public void star(UserCredentials user, String targetType, List<String> ids) {
+        mutateStars(user, "star", targetType, ids);
+    }
+
+    public void unstar(UserCredentials user, String targetType, List<String> ids) {
+        mutateStars(user, "unstar", targetType, ids);
+    }
+
+    private void mutateStars(UserCredentials user, String endpoint, String targetType, List<String> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        String param = switch (targetType) {
+            case "track" -> "id";
+            case "album" -> "albumId";
+            case "artist" -> "artistId";
+            default -> throw new IllegalArgumentException("Unsupported favorite target type: " + targetType);
+        };
+        command(user, endpoint, Map.of(param, ids), "Не найдено в библиотеке");
+    }
+
     public ResponseEntity<byte[]> getCover(UserCredentials user, String id, Integer size) {
         var params = new LinkedHashMap<String, String>();
         params.put("id", id);
@@ -167,7 +203,7 @@ public class NavidromeSubsonicClient {
         return name.isEmpty() ? a.path("title").asText("") : name;
     }
 
-    private String casefold(String value) {
+    String casefold(String value) {
         StringBuilder out = new StringBuilder();
         value.codePoints().forEach(cp -> {
             String ch = new String(Character.toChars(cp));
