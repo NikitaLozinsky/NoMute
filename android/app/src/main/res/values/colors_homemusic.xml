@@ -36,4 +36,13 @@
     <color name="aurora_badge_bg">#177C3AED</color>
     <color name="aurora_badge_border">#337C3AED</color>
     <color name="aurora_ripple">#247C3AED</color>
+
+    <!-- OLED Obsidian tokens (shared fallback + night) -->
+    <color name="aurora_oled_surface_low">#07070B</color>
+    <color name="aurora_oled_surface_container">#0C0B14</color>
+    <color name="aurora_oled_surface_high">#100F18</color>
+    <color name="aurora_oled_surface_highest">#171426</color>
+    <color name="aurora_oled_outline">#252238</color>
+    <color name="aurora_oled_outline_variant">#1E1B2E</color>
+    <color name="aurora_oled_nav_indicator">#211736</color>
 </resources>
