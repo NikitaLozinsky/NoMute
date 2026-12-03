@@ -5,16 +5,18 @@ from __future__ import annotations
 from datetime import timedelta
 from time import monotonic
 
+import httpx
 from fastapi import Depends, HTTPException, Request, Response
-from sqlalchemy import delete
+from sqlalchemy import case, delete
 from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
 from app.library.navidrome import AuthError, NavidromeClient
 from app.models import Session, User, utcnow
-from app.security import decrypt, encrypt, hash_token, new_token
+from app.security import decrypt, encrypt, hash_token, internal_auth_key, new_token
 
 COOKIE = "hm_session"
 SEEN_EVERY = timedelta(minutes=5)  # how often a request refreshes User.last_seen_at (admin's user list)
@@ -102,6 +104,8 @@ async def current_user(request: Request, s: AsyncSession = Depends(get_session, 
     token = request.cookies.get(COOKIE)
     if not token:
         raise HTTPException(401, "Требуется вход")
+    if get_settings().java_internal_url:
+        return await _java_current_user(s, token)
     sess = await s.get(Session, hash_token(token))
     if sess is None or sess.expires_at < utcnow():
         raise HTTPException(401, "Сессия истекла, войдите снова")
@@ -115,6 +119,51 @@ async def current_user(request: Request, s: AsyncSession = Depends(get_session, 
     # authentication transaction before entering the endpoint, retaining the loaded user
     # in the shared session (expire_on_commit=False) for subsequent account updates.
     await s.commit()
+    return user
+
+
+async def _java_current_user(s: AsyncSession, token: str) -> User:
+    """Java owns identity; Hub keeps the same IDs for media/worker foreign keys."""
+    try:
+        async with httpx.AsyncClient(timeout=5, trust_env=False, cookies={COOKIE: token}) as client:
+            response = await client.get(f"{get_settings().java_internal_url.rstrip('/')}/internal/session",
+                                        headers={"X-NoMute-Internal-Key": internal_auth_key()})
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+        raise HTTPException(502, "Сервис авторизации недоступен") from exc
+    if response.status_code == 401:
+        try:
+            detail = response.json().get("detail")
+        except (ValueError, AttributeError):
+            detail = None
+        raise HTTPException(401, detail if isinstance(detail, str) and detail else "Требуется вход")
+    if response.status_code != 200:
+        raise HTTPException(502, "Сервис авторизации недоступен")
+    try:
+        data = response.json()
+        if (not isinstance(data, dict) or type(data.get("id")) is not int or not 0 < data["id"] < 2**63
+                or not isinstance(data.get("username"), str) or not data["username"].strip()
+                or len(data["username"]) > 128 or not isinstance(data.get("password"), str) or not data["password"]
+                or type(data.get("is_admin")) is not bool):
+            raise ValueError("Invalid internal identity")
+    except ValueError as exc:
+        raise HTTPException(502, "Сервис авторизации недоступен") from exc
+
+    now = utcnow()
+    upsert = insert(User).values(id=data["id"], nd_username=data["username"],
+                                 nd_password_enc=encrypt(data["password"]), is_admin=data["is_admin"], last_seen_at=now)
+    try:
+        user = (await s.scalars(upsert.on_conflict_do_update(
+            index_elements=[User.id],
+            set_={"nd_username": upsert.excluded.nd_username, "nd_password_enc": upsert.excluded.nd_password_enc,
+                  "is_admin": upsert.excluded.is_admin,
+                  "last_seen_at": case((User.last_seen_at.is_(None) | (User.last_seen_at < now - SEEN_EVERY), now),
+                                       else_=User.last_seen_at)},
+        ).returning(User), execution_options={"populate_existing": True})).one()
+        await s.commit()
+    except IntegrityError as exc:
+        # A NOCASE name belonging to a different ID must never move that user's media or history.
+        await s.rollback()
+        raise HTTPException(502, "Сервис авторизации недоступен") from exc
     return user
 
 

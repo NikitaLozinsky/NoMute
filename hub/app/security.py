@@ -42,7 +42,7 @@ def hash_token(token: str) -> str:
 
 
 def internal_auth_key() -> str:
-    """Shared key authenticating internal gateway calls (Java server -> Hub)."""
+    """Shared key authenticating internal calls between the Java server and Hub."""
     s = get_settings()
     if s.nomute_internal_secret:
         return s.nomute_internal_secret

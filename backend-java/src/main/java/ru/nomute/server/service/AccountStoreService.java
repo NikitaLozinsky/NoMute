@@ -13,6 +13,7 @@ import ru.nomute.server.security.HubSecrets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -26,6 +27,10 @@ public class AccountStoreService {
     public record User(long id, String username, String passwordEnc, boolean isAdmin,
                        String googleSub, String googleEmail, String email) {}
     public record Invite(long id, String note, String expiresAt, String usedAt) {}
+    public record InviteOut(long id, String code, String note, String status, String created_at,
+                            String expires_at, String used_at, String used_by) {}
+    private static final String INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final SecureRandom RANDOM = new SecureRandom();
     public record EmailCode(long id, String hash, String expiresAt, int attempts) {}
     private static final RowMapper<User> USER = (r, n) -> new User(r.getLong("id"), r.getString("nd_username"),
             r.getString("nd_password_enc"), r.getBoolean("is_admin"), r.getString("google_sub"),
@@ -156,6 +161,49 @@ public class AccountStoreService {
         return first(db.query("SELECT id,note,expires_at,used_at FROM invites WHERE code=?", (r, n) ->
                 new Invite(r.getLong(1), r.getString(2), r.getString(3), r.getString(4)), code));
     }
+
+    public List<InviteOut> listInvites() {
+        Instant current = Instant.now();
+        String since = date(current.minusSeconds(30L * 86400));
+        return db.query("""
+                SELECT i.*,u.nd_username AS used_username FROM invites i LEFT JOIN users u ON u.id=i.used_by
+                WHERE (i.used_at IS NULL AND julianday(i.expires_at)>=julianday(?)) OR julianday(i.used_at)>=julianday(?)
+                ORDER BY i.id DESC
+                """, inviteMapper(current), since, since);
+    }
+
+    public InviteOut createInvite(long adminUserId, String note, Integer days) {
+        Instant current = Instant.now();
+        while (true) {
+            var code = new StringBuilder(8);
+            for (int i = 0; i < 8; i++) code.append(INVITE_ALPHABET.charAt(RANDOM.nextInt(INVITE_ALPHABET.length())));
+            var rows = db.query("""
+                    INSERT INTO invites(code,note,created_by,created_at,expires_at) VALUES(?,?,?,?,?)
+                    ON CONFLICT(code) DO NOTHING RETURNING *, NULL AS used_username
+                    """, inviteMapper(current), code.toString(), note.strip(), adminUserId, date(current),
+                    date(current.plusSeconds((days == null ? props.inviteDays() : days) * 86400L)));
+            if (!rows.isEmpty()) return rows.getFirst();
+        }
+    }
+
+    public void deleteInvite(long inviteId) {
+        if (db.update("DELETE FROM invites WHERE id=? AND used_at IS NULL", inviteId) == 1) return;
+        if (db.queryForObject("SELECT count(*) FROM invites WHERE id=?", Integer.class, inviteId) == 0) {
+            throw new HubApiException(HttpStatus.NOT_FOUND, "Нет такого приглашения");
+        }
+        throw new HubApiException(HttpStatus.CONFLICT, "Приглашение уже использовано");
+    }
+
+    private static RowMapper<InviteOut> inviteMapper(Instant current) {
+        return (r, n) -> {
+            String code = r.getString("code"), expiresAt = r.getString("expires_at"), usedAt = r.getString("used_at");
+            String status = usedAt != null ? "used" : instant(expiresAt).isBefore(current) ? "expired" : "active";
+            return new InviteOut(r.getLong("id"), code.length() == 8 ? code.substring(0, 4) + "-" + code.substring(4) : code,
+                    r.getString("note"), status, isoDate(r.getString("created_at")), isoDate(expiresAt), isoDate(usedAt), r.getString("used_username"));
+        };
+    }
+
+    private static String isoDate(String value) { return value == null ? null : value.replace(' ', 'T'); }
 
     EmailCode emailCode(String email) {
         return first(db.query("SELECT id,code_hash,expires_at,attempts FROM email_codes WHERE email=? AND used_at IS NULL ORDER BY id DESC LIMIT 1",
