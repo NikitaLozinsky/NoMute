@@ -33,6 +33,7 @@ object HomeMixCards {
         }
         root.findViewById<View>(R.id.homemusic_mix_card).setOnClickListener { openMix(fragment, root.tag as? HubMixToday) }
         root.findViewById<View>(R.id.homemusic_mix_play).setOnClickListener { playMix(fragment, (root.tag as? HubMixToday)?.mix) }
+        root.findViewById<View>(R.id.homemusic_prompt_card).setOnClickListener { HomePromptMixSheet.show(fragment) }
         show(root, null)
         return root
     }
