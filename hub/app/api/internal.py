@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth
+from app.api.schemas import PlaylistAddIn, PlaylistCreateIn, PlaylistRemoveIn
 from app.db import get_session
 from app.security import decrypt, internal_auth_key
 
@@ -79,4 +80,31 @@ async def library_context(body: LibraryContextIn, request: Request,
             for row in (await s.scalars(select(CatalogCache).where(CatalogCache.key.in_(keys[start:start + 500])))):
                 cached[row.key] = row.payload_json.get("v") or {}
     return JSONResponse(jsonable_encoder({"tracks": tracks, "states": states, "pending": pending, "cached": cached}),
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.post("/playlist-input/create", dependencies=[Depends(_require_internal_key)])
+async def playlist_create_input(body: PlaylistCreateIn, _user=Depends(auth.current_user)):
+    """Reuse the standalone API's validation while Hub owns session and schema compatibility."""
+    return JSONResponse(body.model_dump(), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/playlist-input/remove", dependencies=[Depends(_require_internal_key)])
+async def playlist_remove_input(body: PlaylistRemoveIn, _user=Depends(auth.current_user)):
+    return JSONResponse(body.model_dump(), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/playlist-input/add", dependencies=[Depends(_require_internal_key)])
+async def playlist_add_input(body: PlaylistAddIn, _user=Depends(auth.current_user),
+                             s: AsyncSession = Depends(get_session, scope="function")):
+    """Resolve shared library ids without exposing SQLite; retain the request's order and duplicates."""
+    from sqlalchemy import select
+
+    from app.models import Track
+
+    ids = list(dict.fromkeys(body.library_track_ids))
+    by_id = {}
+    for start in range(0, len(ids), 500):
+        by_id.update((await s.execute(select(Track.id, Track.nd_song_id).where(Track.id.in_(ids[start:start + 500])))).all())
+    return JSONResponse({"song_ids": [*body.song_ids, *(by_id[i] for i in body.library_track_ids if by_id.get(i))]},
                         headers={"Cache-Control": "no-store"})

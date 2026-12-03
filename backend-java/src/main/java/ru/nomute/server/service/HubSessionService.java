@@ -73,9 +73,34 @@ public class HubSessionService {
         return context;
     }
 
+    public static final class InvalidPlaylistInput extends RuntimeException {
+        public final JsonNode detail;
+        InvalidPlaylistInput(JsonNode detail) { this.detail = detail; }
+    }
+
+    public JsonNode playlistInput(HttpServletRequest request, String operation, byte[] body) {
+        JsonNode input = internalCall(request, "/internal/playlist-input/" + operation,
+                body == null ? new byte[0] : body, request.getContentType());
+        if (("create".equals(operation) && !input.path("name").isTextual())
+                || (!"create".equals(operation) && !input.path("add".equals(operation) ? "song_ids" : "indexes").isArray())) {
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
+        }
+        for (JsonNode value : input.path("add".equals(operation) ? "song_ids" : "indexes")) {
+            if (("add".equals(operation) && !value.isTextual()) || ("remove".equals(operation) && !value.isIntegralNumber())) {
+                throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
+            }
+        }
+        return input;
+    }
+
     private JsonNode internalCall(HttpServletRequest request, String path, JsonNode payload) {
+        return internalCall(request, path, payload == null ? null : payload.toString().getBytes(StandardCharsets.UTF_8), "application/json");
+    }
+
+    private JsonNode internalCall(HttpServletRequest request, String path, byte[] payload, String contentType) {
+        boolean playlistInput = path.startsWith("/internal/playlist-input/");
         String token = extractSessionToken(request);
-        if (token == null) {
+        if (token == null && !playlistInput) {
             throw new HubApiException(HttpStatus.UNAUTHORIZED, "Требуется вход");
         }
         String key = resolveInternalKey();
@@ -83,11 +108,11 @@ public class HubSessionService {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(base + path))
                 .timeout(Duration.ofSeconds(5))
                 .header("Accept", "application/json")
-                .header("Cookie", SESSION_COOKIE + "=" + token)
-                .header(INTERNAL_KEY_HEADER, key)
-                .header("Content-Type", "application/json");
+                .header(INTERNAL_KEY_HEADER, key);
+        if (token != null) builder.header("Cookie", SESSION_COOKIE + "=" + token);
+        if (contentType != null) builder.header("Content-Type", contentType);
         HttpRequest hubReq = payload == null ? builder.GET().build()
-                : builder.POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
+                : builder.POST(HttpRequest.BodyPublishers.ofByteArray(payload)).build();
 
         HttpResponse<String> response;
         try {
@@ -101,6 +126,16 @@ public class HubSessionService {
 
         if (response.statusCode() == 401) {
             throw new HubApiException(HttpStatus.UNAUTHORIZED, readDetail(response.body(), "Требуется вход"));
+        }
+        if (playlistInput && response.statusCode() == 422) {
+            try {
+                JsonNode error = mapper.readTree(response.body());
+                if (error != null && error.path("detail").isArray()) throw new InvalidPlaylistInput(error.path("detail"));
+            } catch (IOException ignored) { /* Reject an invalid internal error response. */ }
+            throw new HubApiException(HttpStatus.BAD_GATEWAY, "Некорректный ответ сервиса авторизации");
+        }
+        if (playlistInput && response.statusCode() == 500) {
+            throw new HubApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Внутренняя ошибка сервера");
         }
         if (response.statusCode() != 200) {
             throw new HubApiException(HttpStatus.BAD_GATEWAY, "Сервис авторизации недоступен");

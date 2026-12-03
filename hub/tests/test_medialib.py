@@ -64,6 +64,8 @@ async def env(hub_env):
             body = {"artist": {**ARTISTS[1], "album": state.get("artist_albums", ALBUMS)}}
         elif name == "getStarred2":
             body = {"starred2": {"song": SONGS, "album": ALBUMS[:1], "artist": ARTISTS[1:]}}
+        elif name == "createPlaylist":
+            body = {"playlist": {"id": "created", "name": p["name"]}}
         elif name == "getPlaylist":
             body = {"playlist": {"id": "pl1", "name": "Дорога", "songCount": 2, "duration": 465, "entry": SONGS}}
         elif name == "getCoverArt":
@@ -76,7 +78,7 @@ async def env(hub_env):
             mock.route(host="navidrome.test").mock(side_effect=nd)
             async with app_client(app) as client:
                 await add_track("Кино", "Группа крови", "ndK", deezer_track_id="100")
-                yield {"client": client, "state": state}
+                yield {"client": client, "state": state, "app": app}
 
 
 async def add_track(artist: str, title: str, nd_song_id: str, **kw) -> int:
@@ -421,3 +423,68 @@ async def test_internal_context_batches_tracks_and_reads_fresh_user_scoped_decis
     lean = (await c.post("/internal/library-context", json=payload, headers=headers)).json()
     assert lean["tracks"] == second["tracks"]
     assert (lean["states"], lean["pending"], lean["cached"]) == ([], [], {})
+
+
+@pytest.fixture
+def playlist_write_contract():
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent / "fixtures/medialib/playlist-writes.json"
+    return path, json.loads(path.read_text())
+
+
+async def test_playlist_write_contract_matches_standalone_hub(env, playlist_write_contract):
+    _, cases = playlist_write_contract
+    transport = httpx.ASGITransport(app=env["app"], raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url=env["client"].base_url,
+                                cookies=env["client"].cookies) as client:
+        for case in cases:
+            env["state"]["fail"].clear()
+            if "error_code" in case:
+                env["state"]["fail"][case["error_endpoint"]] = case["error_code"]
+            kwargs = ({"content": case["raw"], "headers": {"Content-Type": case["content_type"]}}
+                      if "raw" in case else {"json": case["body"]})
+            if case["method"] == "POST":
+                operation = "create" if case["path"] == "/api/playlists" else case["path"].rsplit("/", 1)[-1]
+                from app.security import internal_auth_key
+                headers = {**kwargs.get("headers", {}), "X-NoMute-Internal-Key": internal_auth_key()}
+                helper = await client.post(f"/internal/playlist-input/{operation}", **{**kwargs, "headers": headers})
+                assert helper.status_code == case["input_status"], case
+                assert helper.json() == case["input"], case
+            response = await client.request(case["method"], case["path"], **kwargs)
+            assert response.status_code == case["status"], case
+            assert response.json() == case["expected"], case
+
+
+async def test_internal_playlist_tracks_requires_key_session_and_preserves_shared_ids(env):
+    from app.security import internal_auth_key
+
+    c = env["client"]
+    body = {"library_track_ids": [1, 999, 1]}
+    assert (await c.post("/internal/playlist-input/add", json=body)).status_code == 403
+    assert (await c.post("/internal/playlist-input/add", json=body,
+                         headers={"X-NoMute-Internal-Key": "wrong"})).status_code == 403
+    headers = {"X-NoMute-Internal-Key": internal_auth_key()}
+    cookies = httpx.Cookies(c.cookies)
+    c.cookies.clear()
+    try:
+        assert (await c.post("/internal/playlist-input/add", json=body, headers=headers)).status_code == 401
+    finally:
+        c.cookies.update(cookies)
+    response = await c.post("/internal/playlist-input/add", json=body, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"song_ids": ["ndK", "ndK"]}
+    assert (await c.post("/internal/playlist-input/add", json={"library_track_ids": [None]}, headers=headers)).status_code == 422
+
+
+async def test_internal_playlist_tracks_batches_and_omits_unscanned_tracks(env):
+    from app.security import internal_auth_key
+
+    unscanned = await add_track("Artist", "Waiting", None)
+    body = {"library_track_ids": [*range(1000, 1501), unscanned, 1, 1]}
+    response = await env["client"].post("/internal/playlist-input/add", json=body,
+                                       headers={"X-NoMute-Internal-Key": internal_auth_key()})
+    assert response.status_code == 200, response.text
+    assert response.json() == {"song_ids": ["ndK", "ndK"]}

@@ -431,10 +431,12 @@ quarantined from bootstrap until verified or explicitly acted upon. A stale ND s
 |---|---|---|
 | GET | `/api/playlists` | `PlaylistOut[]` (current user's Navidrome playlists) |
 | POST | `/api/playlists` | `PlaylistCreateIn` → `PlaylistOut` |
-| POST | `/api/playlists/{id}/add` | `PlaylistAddIn` → `{ok}` |
+| POST | `/api/playlists/{id}/add` | `PlaylistAddIn` → `{ok, added}`; explicit song ids first, followed by resolved library ids in request order (duplicates retained, unknown/unscanned ids omitted); `400` if no ids remain |
 | GET | `/api/playlists/{id}` | → `PlaylistPageOut` (`PlaylistOut` + `tracks: NdSongOut[]` in playlist order); `404` unknown or not visible to the user, `502` Navidrome error or no answer |
 | POST | `/api/playlists/{id}/remove` | `PlaylistRemoveIn {indexes: int[]}` (1–500 positions from 0; a song may be in a playlist twice) → `{ok}`; `403` not the owner, `404` unknown, `502` Navidrome error or no answer |
 | DELETE | `/api/playlists/{id}` | → `{ok}`; `403` not the owner, `404` unknown, `502` Navidrome error or no answer |
+
+Spring Boot owns playlist creation, additions, position removals and deletion. Name trimming, repeated songs, sorted unique removal indexes, and standalone Hub errors are retained: create/add return the existing generic `500` on Navidrome failures; remove/delete map Subsonic errors to `404/403/502`. Authorization/ownership is enforced by the caller's Navidrome credentials, not by an extra Java owner snapshot. No rename endpoint exists in this playlist API; assistant-driven renames remain in Hub.
 
 ## Navidrome library (the PWA in a browser)
 The library as the user's player sees it — the app has these as native (Tempus) screens, the PWA in a plain browser
@@ -452,7 +454,7 @@ from it → `502`.
 | GET | `/api/nd/liked` | `NdLikedOut {songs, albums, artists}` — Navidrome stars merged with own track favorites and pending import likes. Own decisions override ND/import state; aliases deduplicate songs. Catalog-only songs have `owned=false`, nullable `nd_song_id` and remain playable by `ref`; listing never starts downloads or catalog requests. Stored subject/import/playback metadata supplies names (ref fallback when unavailable). Songs and albums newest ♥ first; unknown import dates last. Successful `/api/star` commits before publishing a `library` SSE (`starred`/`unstarred`). |
 | GET | `/api/nd/cover/{cover_id}?size=` | the Navidrome cover (`getCoverArt`, `size` 32–1500) proxied, so the page needs no Navidrome credentials; `Cache-Control: private, max-age=86400`; `404` no image, `502` no answer from Navidrome |
 
-Spring Boot now serves the read routes `/api/nd/*` and `GET /api/playlists`, `GET /api/playlists/{id}` directly from Navidrome after resolving the existing session through Hub `/internal/session`. Track identities and favorite decisions come from protected `POST /internal/library-context` (internal key plus the same session, user selected by cookie, `Cache-Control: no-store`); Hub remains the only owner of its database. Java projects the public responses without copying SQLite or starting catalog/download work. Playlist writes and other unmigrated APIs still use the Hub proxy. Standalone FastAPI routes retain the same contract.
+Spring Boot now serves the read routes `/api/nd/*` and `GET /api/playlists`, `GET /api/playlists/{id}` directly from Navidrome after resolving the existing session through Hub `/internal/session`. Track identities and favorite decisions come from protected `POST /internal/library-context` (internal key plus the same session, user selected by cookie, `Cache-Control: no-store`); Hub remains the only owner of its database. Java projects the public responses without copying SQLite or starting catalog/download work. Playlist writes are also handled by Java; protected `/internal/playlist-input/{create,add,remove}` preserves the existing Pydantic validation and resolves shared library ids before Java sends a Subsonic form POST. This temporary helper performs no Navidrome commands or library writes; normal session validation still updates account activity. Other unmigrated APIs still use the Hub proxy. Standalone FastAPI routes retain the same contract.
 
 `NdAlbumOut {id, title, artist, artist_id, year, song_count, duration_s, cover_url, starred, tracks?}`,
 `NdArtistOut {id, name, album_count, cover_url, starred}` — Navidrome ids. `NdSongOut` is a `TrackOut` plus

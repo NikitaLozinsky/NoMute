@@ -27,10 +27,31 @@ Hub остаётся единственным владельцем сессий 
 
 Общий эталон находится в `hub/tests/fixtures/medialib/`, чтобы работать и в Hub release-контейнере; Maven подключает его как тестовый ресурс. Финальные проверки: после `cd backend-java && ./mvnw clean` выполнен `cd backend-java && ./mvnw test` — **34 теста**, без ошибок и пропусков. `uv run --project hub --no-sync pytest hub/tests/test_medialib.py hub/tests/test_accounts.py hub/tests/test_favorites.py hub/tests/test_download_playlists.py -q` — **111 тестов**, без пропусков. `uv run --project hub --no-sync ruff check hub/app/api/internal.py hub/tests/test_medialib.py` проходит. Перед каждым коммитом просмотрен staged diff и выполнены `python3 -m unittest discover -s scripts/tests -p 'test_check_public*.py'` (**15 тестов**) и `node --test deploy/tests/release.test.mjs` (**7 тестов**).
 
-**Следующие итерации.**
-- Перенести запись плейлистов (включая сопоставление `library_track_ids`, повторяющиеся позиции и ошибки прав).
-- Перенести владение сессиями/аккаунтами и запись избранного вместе с журналом, причинными отменами, алиасами, импортами и `favorites.snapshot`; определить миграцию существующей БД. Затем убрать зависимость чтения от `/internal/session` и `/internal/library-context`.
-- Поиск/каталоги, импорт/скачивание, очередь, фоновые задания и рекомендации продолжают работать через `HubProxyController`; переносить их целыми группами с контрактными тестами.
-- Отдельно проверить весь стек на целевом окружении и release-контейнеры. Развёртывание и сетевые проверки с настоящим Navidrome в этой итерации не выполнялись.
+**Продолжение p2 — этап A (запись плейлистов), выполнено.**
+
+- `PlaylistController` / `MediaLibraryService` обслуживают `POST /api/playlists`, `POST /api/playlists/{id}/add`, `POST /api/playlists/{id}/remove`, `DELETE /api/playlists/{id}`. Публичные операции записи больше не попадают в `HubProxyController`. Переименования в `hub/app/api/playlists.py` нет; переименование ассистентом остаётся отдельной функцией Hub.
+- Java выполняет команды Navidrome от имени текущего пользователя. Повторы и порядок добавления сохранены; удаление использует отсортированные уникальные позиции. Команды используют form POST с повторяющимися Subsonic-параметрами, чтобы большие списки не зависели от длины URL и не повторялись как идемпотентные GET. Фоновые `PendingPlaylistAdd` и их синхронизация остаются в Hub.
+- Временные `POST /internal/playlist-input/{create,add,remove}` требуют внутренний ключ и текущую сессию, возвращают `no-store`. Они переиспользуют существующие Pydantic-схемы (включая точные 422 для некорректного JSON/типов), а `add` читает только сопоставления `Track.id → nd_song_id` пакетами по 500. Java передаёт исходное тело и Content-Type; готовый ввод не кэшируется. Helper не изменяет библиотеку и не обращается к Navidrome; стандартная проверка сессии может обновлять активность аккаунта. Внешние GET/POST к этим путям через Java получают 404. При ошибке helper-а Java не применяет даже уже известную часть списка.
+- Сохранены существующие ответы `400`, `401`, `403`, `404`, `422`, `502` и особенность standalone Hub: ошибки Navidrome при create/add дают общий `500`. Проверка владельца остаётся у Navidrome, с действительными пользовательскими credentials, без отдельной потенциально устаревшей проверки Java.
+- Общий эталон `hub/tests/fixtures/medialib/playlist-writes.json` проверяет полные публичные ответы и внутренние ответы обоими языками. Дополнительно проверяются 1200 песен одним POST, повторяющиеся ID, Unicode/URL-символы, предел 500 удаляемых позиций, ключ/сессия, отсутствующие и ещё не просканированные треки, недоступный/повреждённый helper и транспортные ошибки.
+
+Проверки p2:
+
+- `cd backend-java && ./mvnw test` — **38 тестов**, без ошибок и пропусков.
+- `cd hub && .venv/bin/pytest tests/test_accounts.py tests/test_medialib.py tests/test_favorites.py tests/test_download_playlists.py -q` — **114 passed**, без пропусков.
+- `cd hub && .venv/bin/pytest -q -rs` — **1166 passed, 2 skipped**, 378 предупреждений существующего datetime-адаптера aiosqlite. Пропуски — штатные сетевые тесты `tests/test_ytdlp.py:663` и `:682`, требующие `HUB_NETWORK_TESTS=1`; условия пропуска не менялись.
+- `cd hub && .venv/bin/ruff check app/api/internal.py tests/test_medialib.py` — проходит.
+- `python3 -m unittest discover -s scripts/tests -p 'test_check_public*.py'` — **15 тестов**; `node --test deploy/tests/release.test.mjs` — **7 тестов**, без пропусков. Staged diff проверен перед коммитом.
+- `python3 scripts/check-public-android.py` — проходит (1165 tracked Android files).
+- `graphify update .` — завершено: 16624 nodes, 53390 edges; 5 предупреждений AST-парсера в существующих Android/web-файлах, которые не менялись. Локальные результаты графа игнорируются Git.
+
+Промежуточные прогоны Java выявили ошибки UTF-8-декодирования и выбора эталона в новой заглушке; они исправлены с сохранением полного сравнения JSON. В production-валидации используется существующая схема Hub, а не новая копия её правил.
+
+**Следующие итерации (этап B ещё не реализован, NM-05 остаётся в работе).**
+
+- Перенести владение сессиями/аккаунтами и запись избранного вместе с журналом, причинными отменами, алиасами, импортами и `favorites.snapshot`; определить безопасный перенос существующей БД и единый момент переключения всех писателей. Java пока не открывает SQLite Hub. Сначала нужны тесты совместимости существующей БД, шифрования credentials, сохранения действующих cookie, идемпотентности событий и гонок с импортами/фоновым reconciliation.
+- После полного этапа B убрать `/internal/session`, `/internal/library-context` и временную `/internal/playlist-input/*`, перенести валидацию ввода вместе с владельцем схем. Частичное переключение отдельных таблиц или чтение устаревшей копии БД не внедрялись.
+- Этап C не начинался: поиск/каталоги, события прослушивания/дизлайки, SSE, импорт/скачивание, очередь, фоновые задания и рекомендации продолжают работать через `HubProxyController`. Дублирующие маршруты Python нужны standalone Hub и его тестам; они не удалены.
+- Проверить весь стек на целевом окружении и release-контейнеры. Развёртывание и сетевые проверки с настоящим Navidrome в этой итерации не выполнялись.
 
 **Где смотреть.** [NM-03](NM-03-api-contract.md), [SpaController](../backend-java/src/main/java/ru/nomute/server/controller/SpaController.java), [MediaLibController](../backend-java/src/main/java/ru/nomute/server/controller/MediaLibController.java), [HubSessionService](../backend-java/src/main/java/ru/nomute/server/service/HubSessionService.java), [NavidromeSubsonicClient](../backend-java/src/main/java/ru/nomute/server/service/NavidromeSubsonicClient.java), [internal.py](../hub/app/api/internal.py), [системный API Hub](../hub/app/api/system.py), [сессии Hub](../hub/app/auth.py).
