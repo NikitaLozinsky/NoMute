@@ -6,10 +6,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.annotation.PostConstruct;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nomute.server.config.NoMuteProperties;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,16 +75,16 @@ public class FavoriteStoreService {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final String hubDbPath;
+    private final NoMuteProperties props;
 
     public FavoriteStoreService(
             JdbcTemplate jdbc,
             ObjectMapper mapper,
-            @Value("${nomute.hub-db-path:}") String hubDbPath
+            NoMuteProperties props
     ) {
         this.jdbc = jdbc;
         this.mapper = mapper;
-        this.hubDbPath = hubDbPath == null ? "" : hubDbPath.strip();
+        this.props = props;
     }
 
     @PostConstruct
@@ -165,10 +165,24 @@ public class FavoriteStoreService {
                 """);
         jdbc.execute("CREATE INDEX IF NOT EXISTS ix_fav_import_prov_user ON favorite_import_provenance(user_id, target_type, pending_like)");
 
-        if (!hubDbPath.isEmpty()) {
-            Path p = Path.of(hubDbPath);
-            if (Files.isRegularFile(p)) {
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS fav_migrations (
+                    id TEXT PRIMARY KEY,
+                    completed_at TEXT NOT NULL
+                )
+                """);
+
+        if (props.localFavoritesEnabled() && !props.hubDbPath().isBlank()) {
+            Boolean done = jdbc.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM fav_migrations WHERE id='hub-favorites-v1')", Boolean.class);
+            if (!Boolean.TRUE.equals(done)) {
+                Path p = Path.of(props.hubDbPath());
+                if (!Files.isRegularFile(p)) {
+                    throw new IllegalStateException("Hub favorites import source does not exist: " + p);
+                }
                 migrateFromHubDb(p);
+                jdbc.update("INSERT OR IGNORE INTO fav_migrations VALUES ('hub-favorites-v1', ?)",
+                        iso(LocalDateTime.now(ZoneOffset.UTC)));
             }
         }
     }

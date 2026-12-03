@@ -40,3 +40,4 @@ nomute:
   invite-days: ${INVITE_DAYS:7}
   hub-db-path: ${NOMUTE_HUB_DB_PATH:}
   local-auth-enabled: ${NOMUTE_LOCAL_AUTH_ENABLED:false}
+  local-favorites-enabled: ${NOMUTE_LOCAL_FAVORITES_ENABLED:false}

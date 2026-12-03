@@ -58,6 +58,11 @@ public class HubProxyController {
             resp.setContentType("application/json;charset=UTF-8");
             return out -> out.write("{\"detail\":\"Not Found\"}".getBytes(StandardCharsets.UTF_8));
         }
+        if (props.localFavoritesEnabled() && ("/api/starred".equals(req.getRequestURI()) || "/api/star".equals(req.getRequestURI()))) {
+            resp.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            resp.setContentType("application/json;charset=UTF-8");
+            return out -> out.write("{\"detail\":\"Method Not Allowed\"}".getBytes(StandardCharsets.UTF_8));
+        }
         String target = buildTargetUri(req);
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(target))

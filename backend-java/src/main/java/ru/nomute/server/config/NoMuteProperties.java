@@ -31,7 +31,8 @@ public record NoMuteProperties(
         int sessionDays,
         int inviteDays,
         String hubDbPath,
-        boolean localAuthEnabled
+        boolean localAuthEnabled,
+        boolean localFavoritesEnabled
 ) {
     public NoMuteProperties {
         if (pythonHubUrl == null || pythonHubUrl.isBlank()) pythonHubUrl = "http://127.0.0.1:18080";

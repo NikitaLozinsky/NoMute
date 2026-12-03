@@ -113,6 +113,7 @@ class FavoriteServiceTests {
         r.add("nomute.navidrome-url", () -> "http://127.0.0.1:" + nd.getAddress().getPort());
         r.add("nomute.data-dir", () -> dir.toString());
         r.add("nomute.internal-secret", () -> "fav-test-internal-secret");
+        r.add("nomute.local-favorites-enabled", () -> true);
     }
 
     @AfterAll

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +30,7 @@ import java.util.Set;
  * with full schema and error parity against the Python Hub implementation.
  */
 @RestController
+@ConditionalOnProperty(prefix = "nomute", name = "local-favorites-enabled", havingValue = "true")
 public class FavoriteController {
 
     private static final Set<String> VALID_TARGET_TYPES = Set.of("track", "album", "artist");
