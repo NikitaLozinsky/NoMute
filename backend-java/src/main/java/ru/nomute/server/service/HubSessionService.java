@@ -21,8 +21,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 
 /**
- * Resolves the caller's {@code hm_session} cookie through the Python Hub internal session endpoint
- * so Java endpoints can act on Navidrome as that user while Hub remains the single owner of the session DB.
+ * Resolves {@code hm_session} locally after auth cutover, or through Hub in legacy mode.
  */
 @Service
 public class HubSessionService {
@@ -35,17 +34,20 @@ public class HubSessionService {
 
     private final NoMuteProperties props;
     private final ObjectMapper mapper;
+    private final AccountStoreService accounts;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
-    public HubSessionService(NoMuteProperties props, ObjectMapper mapper) {
+    public HubSessionService(NoMuteProperties props, ObjectMapper mapper, AccountStoreService accounts) {
         this.props = props;
         this.mapper = mapper;
+        this.accounts = accounts;
     }
 
     public UserCredentials requireUser(HttpServletRequest request) {
+        if (props.localAuthEnabled()) return accounts.credentials(accounts.requireUser(request));
         JsonNode root = internalCall(request, "/internal/session", null);
         long id = root.path("id").asLong(-1);
         String username = root.path("username").asText("");
@@ -150,7 +152,7 @@ public class HubSessionService {
         }
     }
 
-    static String extractSessionToken(HttpServletRequest request) {
+    public static String extractSessionToken(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
@@ -172,6 +174,13 @@ public class HubSessionService {
             }
         }
         return raw;
+    }
+
+    public boolean acceptsInternalKey(String supplied) {
+        if (supplied == null || supplied.isEmpty()) return false;
+        if (props.internalSecret().isBlank() && props.hubSecretKey().isBlank()) return false;
+        return java.security.MessageDigest.isEqual(resolveInternalKey().getBytes(StandardCharsets.UTF_8),
+                supplied.getBytes(StandardCharsets.UTF_8));
     }
 
     private String resolveInternalKey() {
