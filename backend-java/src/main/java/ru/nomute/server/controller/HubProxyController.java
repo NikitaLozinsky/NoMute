@@ -58,6 +58,13 @@ public class HubProxyController {
             resp.setContentType("application/json;charset=UTF-8");
             return out -> out.write("{\"detail\":\"Not Found\"}".getBytes(StandardCharsets.UTF_8));
         }
+        if (props.localAuthEnabled() && (req.getRequestURI().equals("/api/admin/invites")
+                || req.getRequestURI().startsWith("/api/admin/invites/"))) {
+            resp.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            resp.setHeader("Allow", req.getRequestURI().equals("/api/admin/invites") ? "GET, HEAD, POST" : "DELETE");
+            resp.setContentType("application/json;charset=UTF-8");
+            return out -> out.write("{\"detail\":\"Method Not Allowed\"}".getBytes(StandardCharsets.UTF_8));
+        }
         if (props.localFavoritesEnabled() && ("/api/starred".equals(req.getRequestURI()) || "/api/star".equals(req.getRequestURI()))) {
             resp.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             resp.setContentType("application/json;charset=UTF-8");
