@@ -502,8 +502,8 @@ class ServerApplicationTests {
     }
 
     @Test
-    void internalSessionPathIsNotExposedThroughJavaGateway() throws Exception {
-        mvc.perform(get("/internal/session")).andExpect(status().isNotFound());
+    void internalSessionPathRequiresKeyThroughJavaGateway() throws Exception {
+        mvc.perform(get("/internal/session")).andExpect(status().isForbidden());
     }
 
     private static Map<String, String> parseQuery(String raw) {

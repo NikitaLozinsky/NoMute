@@ -26,3 +26,17 @@ nomute:
   node-name: ${NOMUTE_NODE_NAME:NoMute PC Server}
   hub-secret-key: ${HUB_SECRET_KEY:}
   internal-secret: ${NOMUTE_INTERNAL_SECRET:}
+  navidrome-admin-user: ${NAVIDROME_ADMIN_USER:}
+  navidrome-admin-password: ${NAVIDROME_ADMIN_PASSWORD:}
+  google-client-id: ${GOOGLE_CLIENT_ID:}
+  smtp-host: ${SMTP_HOST:}
+  smtp-port: ${SMTP_PORT:587}
+  smtp-user: ${SMTP_USER:}
+  smtp-password: ${SMTP_PASSWORD:}
+  smtp-from: ${SMTP_FROM:}
+  email-daily-limit: ${EMAIL_DAILY_LIMIT:450}
+  email-code-minutes: ${EMAIL_CODE_MINUTES:15}
+  session-days: ${SESSION_DAYS:60}
+  invite-days: ${INVITE_DAYS:7}
+  hub-db-path: ${NOMUTE_HUB_DB_PATH:}
+  local-auth-enabled: ${NOMUTE_LOCAL_AUTH_ENABLED:false}
