@@ -35,7 +35,13 @@ jobs:
         run: node --test deploy/tests/release.test.mjs
 
       - name: Validate Docker Compose config
-        run: docker compose -f docker-compose.yml config -q
+        env:
+          ND_PASSWORDENCRYPTIONKEY: ci-dummy-encryption-key
+          MUSIC_ROOT: /tmp/nomute-ci-music
+        run: |
+          cp .env.example .env
+          trap 'rm -f .env' EXIT
+          docker compose -f docker-compose.yml config -q
 
   web:
     name: Web PWA
