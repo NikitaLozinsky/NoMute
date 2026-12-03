@@ -113,6 +113,38 @@ class HubMix {
     var tracks: List<WaveTrack>? = null
 }
 
+/** `PromptMixTrackOut` from `POST /api/assistant/recommend`: a [WaveTrack] plus score and reason. */
+class HubPromptMixTrack : WaveTrack() {
+    var genre: String? = null
+    var year: Int? = null
+    var score: Double = 0.0
+    @SerializedName("prompt_score") var promptScore: Double = 0.0
+    @SerializedName("taste_score") var tasteScore: Double = 0.0
+    var familiar: Boolean = false
+    var reason: String = ""
+}
+
+/** `PromptMixComparisonOut`: how much the prompt-mix shifted from baseline taste. */
+class HubPromptMixComparison {
+    @SerializedName("baseline_count") var baselineCount: Int = 0
+    @SerializedName("overlap_count") var overlapCount: Int = 0
+    @SerializedName("unique_to_prompt") var uniqueToPrompt: Int = 0
+    var summary: String = ""
+}
+
+/** `PromptMixOut` from `POST /api/assistant/recommend`. */
+class HubPromptMix {
+    var prompt: String = ""
+    var status: String = ""
+    var message: String = ""
+    @SerializedName("model_status") var modelStatus: String = ""
+    @SerializedName("model_note") var modelNote: String? = null
+    @SerializedName("history_status") var historyStatus: String = ""
+    var tracks: List<HubPromptMixTrack> = emptyList()
+    var comparison: HubPromptMixComparison? = null
+    @SerializedName("cost_usd") var costUsd: Double = 0.0
+}
+
 /** `TrackSourceOut` (library file) or `ListenOut` (catalog track): where the file comes from. */
 class HubTrackSource {
     var source: String? = null
@@ -610,6 +642,18 @@ object HubClient {
     @Throws(IOException::class)
     fun mixToday(): HubMixToday =
         call({ Request.Builder().url("$it/api/mixes/today").build() }) { parse(it, HubMixToday::class.java) }
+
+    /** `POST /api/assistant/recommend`: AI-picked mix matching a natural-language user prompt. */
+    @JvmStatic
+    @WorkerThread
+    @Throws(IOException::class)
+    fun recommendByPrompt(prompt: String, limit: Int = 25, useLlm: Boolean = true): HubPromptMix {
+        val body = mapOf("prompt" to prompt.trim(), "limit" to limit.coerceIn(1, 50), "use_llm" to useLlm)
+        val json = gson.toJson(body).toRequestBody(JSON)
+        return call({ Request.Builder().url("$it/api/assistant/recommend").post(json).build() }) {
+            parse(it, HubPromptMix::class.java)
+        }
+    }
 
     /** «Не нравится» a track: [mediaId] is a Navidrome song or `hub:<ref>`. */
     @JvmStatic
