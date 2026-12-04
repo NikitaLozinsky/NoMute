@@ -103,9 +103,13 @@ def _credentials(user: User) -> dict[str, Any]:
     return dict(user_id=user.id, username=user.nd_username, password=decrypt(user.nd_password_enc), is_admin=user.is_admin)
 
 
-async def sync_track_link(ref: str | None, nd_song_id: str, deezer_album_id: str | None = None) -> None:
+async def sync_track_link(ref: str | None, nd_song_id: str, deezer_album_id: str | None = None,
+                          track_id: int | None = None) -> None:
     if get_settings().java_internal_url:
-        await _java_call("track-link", _JavaOK, payload=dict(ref=ref, nd_song_id=nd_song_id, deezer_album_id=deezer_album_id))
+        payload: dict[str, Any] = dict(ref=ref, nd_song_id=nd_song_id, deezer_album_id=deezer_album_id)
+        if track_id is not None:
+            payload["track_id"] = track_id
+        await _java_call("track-link", _JavaOK, payload=payload)
 
 
 async def sync_import_provenance(user_id: int, target_type: str, target_key: str,

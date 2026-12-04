@@ -273,7 +273,7 @@ async def test_pipeline_link_and_import_decision_publish_to_java(bridge):
     nd = AsyncMock()
     nd.search3.return_value = {"song": [{"id": "song1", "path": "a/song.mp3"}]}
     assert await link_unlinked(nd) == 1
-    assert body(link) == dict(ref="dz:1", nd_song_id="song1", deezer_album_id="9")
+    assert body(link) == dict(ref="dz:1", nd_song_id="song1", deezer_album_id="9", track_id=1)
 
 
 async def test_late_album_binding_uses_java_subjects_and_does_not_swallow_owner_failure(bridge):

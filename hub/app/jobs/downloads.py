@@ -666,7 +666,7 @@ async def link_unlinked(nd) -> int:
                     from app.models import Album
                     album = await s.get(Album, t.album_id) if t.album_id else None
                     await sync_track_link(f"dz:{t.deezer_track_id}" if t.deezer_track_id else None, hit["id"],
-                                          album.deezer_album_id if album else None)
+                                          album.deezer_album_id if album else None, track_id=t.id)
                 t.nd_song_id = hit["id"]
                 n += 1
         return n
@@ -719,7 +719,7 @@ async def star_liked(s: AsyncSession, items: list[DownloadItem]) -> None:
             extra = [f"nd:{songs[old[i.id]]}"] if i.id in old and songs.get(old[i.id]) else []
             if get_settings().java_internal_url:
                 from app.favorites import sync_track_link
-                await sync_track_link(ref, nd_id)
+                await sync_track_link(ref, nd_id, track_id=i.track_id)
                 original = (PlayEvent(event_id=i.query_json["star_event_id"], ref=i.query_json.get("star_ref") or ref)
                             if i.query_json.get("star_event_id") else None)
             else:
