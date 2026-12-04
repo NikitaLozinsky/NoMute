@@ -12,6 +12,7 @@ from app import listen
 from app.api.schemas import DownloadBatchOut, DownloadIn, DownloadItemOut, DownloadTrackIn, RetryIn
 from app.auth import current_user, user_navidrome
 from app.catalog.models import split_ref
+from app.config import get_settings
 from app.db import get_session
 from app.events import bus
 from app.jobs.downloads import create_items, item_links, item_out, item_ref
@@ -57,6 +58,8 @@ async def join_active(s: AsyncSession, user: User, refs: list[str], *, star: boo
         joined.add(ref)
         if star and favorite_event_id:
             qj.update(star=True, star_event_id=favorite_event_id, star_cancelled=False, star_failed=False)
+            if get_settings().java_internal_url:
+                qj["star_ref"] = ref
         elif star and not qj.get("star"):
             qj.update(star=True, requested=True)  # it was asked for explicitly: it stays a visible download
         elif not star and quiet(qj):

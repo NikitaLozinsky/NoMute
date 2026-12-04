@@ -11,13 +11,18 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
+import httpx
+from fastapi import HTTPException
+from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import FavoriteTarget
+from app.config import get_settings
 from app.models import (
     Album,
     DownloadItem,
@@ -31,11 +36,85 @@ from app.models import (
     User,
     utcnow,
 )
+from app.security import decrypt, internal_auth_key
 
 log = logging.getLogger(__name__)
 ND_FIELDS = {"track": "nd_song_id", "album": "nd_album_id", "artist": "nd_artist_id"}
 ND_LISTS = {"track": "song", "album": "album", "artist": "artist"}
 GRACE = timedelta(hours=24)
+
+
+class _JavaState(BaseModel):
+    target_type: Literal["track", "album", "artist"]
+    key: str
+    liked: bool
+    since: datetime | None
+    event_id: str
+    event_ts: datetime
+    received_at: datetime
+    ref: str | None
+    nd_id: str | None
+    data: dict[str, Any]
+    aliases: list[str]
+    mirror_pending: bool
+
+
+class _JavaSubject(BaseModel):
+    id: int
+    target_type: Literal["track", "album", "artist"]
+    canonical_key: str
+    ref: str | None
+    nd_id: str | None
+    aliases: list[str]
+    data: dict[str, Any]
+
+
+class _JavaEvent(BaseModel):
+    event_id: str
+
+
+class _JavaCommand(BaseModel):
+    event_ids: list[str]
+
+
+class _JavaReconcile(BaseModel):
+    changed: int
+
+
+class _JavaOK(BaseModel):
+    ok: Literal[True]
+
+
+async def _java_call(path: str, response_type, *, payload=None, params=None):
+    try:
+        async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+            url = f"{get_settings().java_internal_url.rstrip('/')}/internal/favorites/{path}"
+            headers = {"X-NoMute-Internal-Key": internal_auth_key()}
+            response = (await client.get(url, headers=headers, params=params) if payload is None
+                        else await client.post(url, headers=headers, json=jsonable_encoder(payload)))
+        if response.status_code != 200:
+            raise HTTPException(502, "Сервис избранного недоступен")
+        return TypeAdapter(response_type).validate_python(response.json())
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+        raise HTTPException(502, "Сервис избранного недоступен") from exc
+
+
+def _credentials(user: User) -> dict[str, Any]:
+    return dict(user_id=user.id, username=user.nd_username, password=decrypt(user.nd_password_enc), is_admin=user.is_admin)
+
+
+async def sync_track_link(ref: str | None, nd_song_id: str, deezer_album_id: str | None = None) -> None:
+    if get_settings().java_internal_url:
+        await _java_call("track-link", _JavaOK, payload=dict(ref=ref, nd_song_id=nd_song_id, deezer_album_id=deezer_album_id))
+
+
+async def sync_import_provenance(user_id: int, target_type: str, target_key: str,
+                                 ref: str | None = None, pending_like: bool = False) -> None:
+    if get_settings().java_internal_url:
+        await _java_call("import-provenance", _JavaOK, payload=dict(user_id=user_id, target_type=target_type,
+                         target_key=target_key, ref=ref, pending_like=pending_like))
+        if target_type == "track" and target_key.startswith("nd:") and ref and not pending_like:
+            await _java_call("clear-pending", _JavaOK, payload=dict(user_id=user_id, ref=ref))
 
 
 def decision_id(operation: str, target_type: str, key: str) -> str:
@@ -238,6 +317,17 @@ def fold(events: Iterable[PlayEvent], subjects: Iterable[FavoriteSubject] = (),
 
 async def snapshot(s: AsyncSession, user_id: int, now: datetime | None = None):
     now = now or utcnow()
+    if get_settings().java_internal_url:
+        rows = await _java_call("snapshot", list[_JavaState], params=dict(user_id=user_id, now=now.isoformat()))
+        out = {}
+        for row in rows:
+            event = PlayEvent(user_id=user_id, event_id=row.event_id, ts=parse_time(row.event_ts),
+                              received_at=parse_time(row.received_at), kind="like" if row.liked else "unlike",
+                              target_type=row.target_type, ref=row.ref, **{ND_FIELDS[row.target_type]: row.nd_id},
+                              target_data=row.data, mirror_pending=row.mirror_pending)
+            out[(row.target_type, row.key)] = State(row.target_type, row.key, row.liked, parse_time(row.since), event,
+                                                   parse_time(row.received_at), row.ref, row.nd_id, row.data, row.aliases)
+        return out
     q = select(PlayEvent).where(PlayEvent.user_id == user_id, PlayEvent.kind.in_(("like", "unlike")))
     q = q.where(PlayEvent.ts <= now)
     events = list((await s.execute(q)).scalars())
@@ -256,6 +346,9 @@ async def snapshot(s: AsyncSession, user_id: int, now: datetime | None = None):
 
 
 async def remember(s: AsyncSession, target: FavoriteTarget, *, extra_aliases: Iterable[str] = ()) -> FavoriteSubject:
+    if get_settings().java_internal_url:
+        row = await _java_call("remember", _JavaSubject, payload=dict(target=target, extra_aliases=list(extra_aliases)))
+        return FavoriteSubject(**row.model_dump(), enriched_at=utcnow())
     typ = target.target_type
     keys = aliases(target) | set(extra_aliases)
     # Usually one indexed hit; JSON aliases also retain replaced ND song ids.
@@ -292,6 +385,15 @@ async def record(s: AsyncSession, user_id: int, target: FavoriteTarget, liked: b
                  mirror_pending: bool = False, normalize: bool = True, event_id: str | None = None) -> PlayEvent:
     from app.plays import Ids, event_time
 
+    if get_settings().java_internal_url:
+        reply = await _java_call("record", _JavaEvent, payload=dict(user_id=user_id, target=target, liked=liked,
+            operation=operation, ts=ts, client=client, context=context, reverts_event_id=reverts_event_id,
+            mirror_pending=mirror_pending, normalize=normalize, event_id=event_id))
+        now = utcnow()
+        return PlayEvent(**target.model_dump(), user_id=user_id, event_id=reply.event_id,
+                         ts=event_time(ts or now, now) if normalize else ts or now,
+                         kind="like" if liked else "unlike", client=client, context=context, received_at=now,
+                         reverts_event_id=reverts_event_id, mirror_pending=mirror_pending)
     target = target.model_copy()
     if target.target_type == "track":
         target.ref, target.nd_song_id = await Ids(s).complete(target.ref, target.nd_song_id)
@@ -316,6 +418,26 @@ async def command(s: AsyncSession, user: User, targets: list[FavoriteTarget], *,
     """Each successful chunk is journaled immediately; callers may commit successes before reporting failure."""
     from app.auth import user_navidrome
 
+    if get_settings().java_internal_url:
+        operation = operation or uuid.uuid4().hex
+        reply = await _java_call("command", _JavaCommand, payload=dict(**_credentials(user), targets=targets,
+                                liked=liked, operation=operation, ts=ts, client=client, context=context))
+        by_id = {operation if len(targets) == 1 else decision_id(operation, t.target_type, min(aliases(t))): t
+                 for t in targets}
+        if any(eid not in by_id for eid in reply.event_ids):
+            raise HTTPException(502, "Некорректный ответ сервиса избранного")
+        if not liked and any(t.target_type == "track" and t.ref for t in targets):
+            states = await snapshot(s, user.id)
+            for target in targets:
+                if target.target_type != "track" or not target.ref:
+                    continue
+                current = next((st for st in states.values() if st.target_type == "track" and
+                                (st.ref == target.ref or f"ref:{target.ref}" in st.aliases)), None)
+                if current and not current.liked:
+                    await clear_pending(s, user.id, target.ref)
+        return [PlayEvent(**by_id[eid].model_dump(), user_id=user.id, event_id=eid,
+                          kind="like" if liked else "unlike", ts=ts or utcnow(), client=client, context=context)
+                for eid in reply.event_ids]
     own_nd = nd is None
     nd = nd or user_navidrome(user)
     operation = operation or uuid.uuid4().hex
@@ -374,6 +496,8 @@ async def clear_pending(s: AsyncSession, user_id: int, ref: str):
     from app.imports.apply import unlike_refs
     from app.jobs.downloads import item_ref
 
+    if get_settings().java_internal_url:
+        await _java_call("clear-pending", _JavaOK, payload=dict(user_id=user_id, ref=ref))
     await unlike_refs(s, user_id, [ref])
     items = (await s.execute(select(DownloadItem).where(DownloadItem.user_id == user_id))).scalars()
     for item in items:
@@ -397,12 +521,23 @@ async def download_requested(s: AsyncSession, item: DownloadItem):
                          operation=f"download:{item.id}:{uuid.uuid4().hex}",
                          client="assistant" if item.query_json.get("favorite_client") == "assistant" else "hub",
                          context=item.query_json.get("favorite_context") or "download", mirror_pending=True)
-    item.query_json = {**item.query_json, "star_event_id": event.event_id, "star_cancelled": False, "star_failed": False}
+    item.query_json = {**item.query_json, "star_event_id": event.event_id, "star_cancelled": False, "star_failed": False,
+                       **({"star_ref": event.ref or ref} if get_settings().java_internal_url else {})}
 
 
 async def download_failed(s: AsyncSession, item: DownloadItem):
     q = item.query_json or {}
     if not q.get("star") or q.get("star_cancelled") or not q.get("star_event_id"):
+        return
+    if get_settings().java_internal_url:
+        from app.jobs.downloads import item_ref
+        ref = q.get("star_ref") or item_ref(item)
+        if not ref:
+            raise HTTPException(502, "Не удалось определить трек для отмены избранного")
+        await record(s, item.user_id, FavoriteTarget(ref=ref), False,
+                     operation=f"failed:{q['star_event_id']}", reverts_event_id=q["star_event_id"],
+                     client="hub", context="download:failed")
+        item.query_json = {**q, "star_failed": True}
         return
     original = (await s.execute(select(PlayEvent).where(PlayEvent.user_id == item.user_id,
                                                        PlayEvent.event_id == q["star_event_id"]))).scalar_one_or_none()
@@ -440,6 +575,9 @@ def parse_time(value: Any) -> datetime | None:
 
 async def reconcile(s: AsyncSession, user: User, body: dict, *, now: datetime | None = None, nd=None) -> int:
     """A complete, successful getStarred2 snapshot; callers must not pass transport failures as {}."""
+    if get_settings().java_internal_url:
+        reply = await _java_call("reconcile", _JavaReconcile, payload=dict(**_credentials(user), starred2=body, now=now))
+        return reply.changed
     now = now or utcnow()
     if not isinstance(body, dict) or any(k in body and not isinstance(body[k], list) for k in ND_LISTS.values()):
         raise ValueError("incomplete starred2 snapshot")
@@ -510,20 +648,24 @@ async def sync_user(user: User) -> int:
     try:
         body = await nd.get_starred2()
         async with session_scope() as s:
-            await enrich_pending_subjects(s, nd)
+            await enrich_pending_subjects(s, nd, user.id)
             await recover_import_subjects(s, user.id, body, nd)
             return await reconcile(s, user, body, nd=nd)
     finally:
         await nd.aclose()
 
 
-async def enrich_pending_subjects(s: AsyncSession, nd) -> None:
+async def enrich_pending_subjects(s: AsyncSession, nd, user_id: int) -> None:
     """Verified late binding of catalog album/artist decisions when their library objects arrive."""
     from app.catalog.models import split_ref
     from app.matching.normalize import normalize_artist
 
-    rows = list((await s.execute(select(FavoriteSubject).where(FavoriteSubject.nd_id.is_(None),
-                    FavoriteSubject.target_type.in_(("album", "artist"))))).scalars())
+    if get_settings().java_internal_url:
+        rows = [FavoriteSubject(target_type=st.target_type, ref=st.ref, data=st.data)
+                for st in (await snapshot(s, user_id)).values() if st.target_type in ("album", "artist") and not st.nd_id]
+    else:
+        rows = list((await s.execute(select(FavoriteSubject).where(FavoriteSubject.nd_id.is_(None),
+                        FavoriteSubject.target_type.in_(("album", "artist"))))).scalars())
     for row in rows:
         try:
             nd_id = None
@@ -544,6 +686,8 @@ async def enrich_pending_subjects(s: AsyncSession, nd) -> None:
                 await remember(s, FavoriteTarget(target_type=row.target_type, ref=row.ref,
                     **{ND_FIELDS[row.target_type]: nd_id}, target_data=row.data))
         except Exception as exc:
+            if get_settings().java_internal_url and isinstance(exc, HTTPException):
+                raise
             log.info("favorite subject %s/%s deferred: %r", row.target_type, row.ref, exc)
 
 
@@ -557,10 +701,14 @@ async def recover_import_subjects(s: AsyncSession, user_id: int, body: dict, nd)
         ImportCollection.id == ImportItem.collection_id).where(Import.user_id == user_id,
         ImportCollection.selected.is_(True), ImportCollection.kind.in_(("albums", "artists")),
         ImportItem.ref.is_not(None)))).all()
-    subjects = list((await s.execute(select(FavoriteSubject))).scalars())
+    if get_settings().java_internal_url:
+        subjects = (await snapshot(s, user_id)).values()
+    else:
+        subjects = list((await s.execute(select(FavoriteSubject))).scalars())
     verified = {(x.target_type, x.ref) for x in subjects if x.ref and x.nd_id}
     for imp, item, kind in rows:
         typ = "album" if kind == "albums" else "artist"
+        await sync_import_provenance(user_id, typ, f"ref:{item.ref}", item.ref)
         if (typ, item.ref) in verified:
             continue
         nd_id = None
@@ -585,6 +733,7 @@ async def recover_import_subjects(s: AsyncSession, user_id: int, body: dict, nd)
                 continue
             await remember(s, FavoriteTarget(target_type=typ, ref=item.ref, **{ND_FIELDS[typ]: nd_id},
                                               target_data=item.raw_json))
+            await sync_import_provenance(user_id, typ, f"nd:{nd_id}", item.ref)
             verified.add((typ, item.ref))
             # A verified relationship is metadata even when the imported star has already been removed.
             if any(obj.get("id") == nd_id for obj in body.get(ND_LISTS[typ], [])):
@@ -592,4 +741,6 @@ async def recover_import_subjects(s: AsyncSession, user_id: int, body: dict, nd)
                 opts = imp.options_json or {}
                 imp.options_json = {**opts, opt: list(dict.fromkeys([*(opts.get(opt) or []), nd_id]))}
         except Exception as exc:
+            if get_settings().java_internal_url and isinstance(exc, HTTPException):
+                raise
             log.info("favorite import metadata %s/%s deferred: %r", typ, item.ref, exc)

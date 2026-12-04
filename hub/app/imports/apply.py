@@ -15,10 +15,12 @@ import asyncio
 import logging
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog.models import split_ref
+from app.config import get_settings
 from app.imports.resolve import Resolution
 from app.jobs.queue import PRIORITY_IMPORT, enqueue
 from app.library.owned import ACTIVE_STATUSES, find_existing
@@ -50,6 +52,17 @@ def _nd(user: User):
 
 
 async def decide(s: AsyncSession, imp: Import, it: ImportItem, kind: str, r: Resolution | None) -> None:
+    """Apply resolution, then publish the resulting import provenance to the favorites owner."""
+    await _decide(s, imp, it, kind, r)
+    if kind in ("likes", "albums", "artists") and it.ref:
+        from app.favorites import sync_import_provenance
+        await sync_import_provenance(imp.user_id, {"likes": "track", "albums": "album", "artists": "artist"}[kind],
+                                     f"ref:{it.ref}", it.ref,
+                                     pending_like=kind == "likes" and imp.status in ("running", "done")
+                                     and it.status in ("waiting", "queued"))
+
+
+async def _decide(s: AsyncSession, imp: Import, it: ImportItem, kind: str, r: Resolution | None) -> None:
     """A matched row (`r`; None: owned since the fetch) → its status and, by the import's mode, a download."""
     if r is not None:
         it.match, it.ref, it.score = r.match, r.ref, r.score
@@ -313,11 +326,18 @@ async def sync_likes(s: AsyncSession, imp: Import) -> None:
                     prev = [x for x in prev if x not in gone]
             want = like_order(items, songs)
             again = restar_plan(prev, want)
+            if get_settings().java_internal_url:
+                from app.favorites import sync_import_provenance
+                for item in items:
+                    if item.status == "done" and (song := songs.get(item.id)) in want:
+                        await sync_import_provenance(imp.user_id, "track", f"nd:{song}", item.ref)
             for k in range(0, len(again), STAR_CHUNK):
                 await nd.unstar(song_ids=again[k:k + STAR_CHUNK])
             for song_id in again:
                 await nd.star(song_ids=[song_id])
         except Exception as e:
+            if get_settings().java_internal_url and isinstance(e, HTTPException):
+                raise
             log.warning("import %s: likes: %r", imp.id, e)
             return
         finally:
@@ -361,9 +381,10 @@ async def star_albums_artists(s: AsyncSession, imp: Import) -> None:
                 if song and (nd_album := (await nd.get_song(song)).get("albumId")):
                     album_ids.append(nd_album)
                     from app.api.schemas import FavoriteTarget
-                    from app.favorites import remember
+                    from app.favorites import remember, sync_import_provenance
                     await remember(s, FavoriteTarget(target_type="album", ref=it.ref, nd_album_id=nd_album,
                                                       target_data=it.raw_json))
+                    await sync_import_provenance(imp.user_id, "album", f"nd:{nd_album}", it.ref)
             elif kind == "artists":
                 name = (it.raw_json or {}).get("name") or ""
                 want = normalize_artist(name).text
@@ -372,9 +393,10 @@ async def star_albums_artists(s: AsyncSession, imp: Import) -> None:
                 if hit:
                     artist_ids.append(hit["id"])
                     from app.api.schemas import FavoriteTarget
-                    from app.favorites import remember
+                    from app.favorites import remember, sync_import_provenance
                     await remember(s, FavoriteTarget(target_type="artist", ref=it.ref, nd_artist_id=hit["id"],
                                                       target_data={"name": name}))
+                    await sync_import_provenance(imp.user_id, "artist", f"nd:{hit['id']}", it.ref)
         if album_ids or artist_ids:
             await nd.star(album_ids=album_ids, artist_ids=artist_ids)
             opts = imp.options_json or {}
@@ -382,6 +404,8 @@ async def star_albums_artists(s: AsyncSession, imp: Import) -> None:
                 "liked_album_ids": list(dict.fromkeys([*(opts.get("liked_album_ids") or []), *album_ids])),
                 "liked_artist_ids": list(dict.fromkeys([*(opts.get("liked_artist_ids") or []), *artist_ids]))}
     except Exception as e:
+        if get_settings().java_internal_url and isinstance(e, HTTPException):
+            raise
         log.warning("import %s: star albums/artists: %r", imp.id, e)
     finally:
         await nd.aclose()

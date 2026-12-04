@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,7 +49,7 @@ log = logging.getLogger(__name__)
 
 TERMINAL = ("done", "failed", "cancelled", "needs_review")
 FAILED = ("failed", "needs_review")
-USER_FLAGS = ("star", "requested", "star_event_id", "star_cancelled", "star_failed", "favorite_client", "favorite_context")
+USER_FLAGS = ("star", "requested", "star_event_id", "star_ref", "star_cancelled", "star_failed", "favorite_client", "favorite_context")
 MAX_TRIES_PER_PROVIDER = 3
 MAX_SHOWN = 15  # candidates kept on the item for the user to pick from
 MAX_SHOWN_REUPLOADS = 5
@@ -660,6 +661,12 @@ async def link_unlinked(nd) -> int:
                 if hit:
                     break
             if hit:
+                if get_settings().java_internal_url:
+                    from app.favorites import sync_track_link
+                    from app.models import Album
+                    album = await s.get(Album, t.album_id) if t.album_id else None
+                    await sync_track_link(f"dz:{t.deezer_track_id}" if t.deezer_track_id else None, hit["id"],
+                                          album.deezer_album_id if album else None)
                 t.nd_song_id = hit["id"]
                 n += 1
         return n
@@ -698,8 +705,8 @@ async def star_liked(s: AsyncSession, items: list[DownloadItem]) -> None:
     off_by_user: dict[int, list[str]] = {}
     for i in liked:
         if nd_id := songs.get(i.track_id):
-            from app.favorites import record, remember, snapshot
             from app.api.schemas import FavoriteTarget
+            from app.favorites import record, remember, snapshot
             from app.models import PlayEvent
 
             i = await s.get(DownloadItem, i.id, populate_existing=True)
@@ -710,21 +717,28 @@ async def star_liked(s: AsyncSession, items: list[DownloadItem]) -> None:
             ref = item_ref(i)
             target = FavoriteTarget(ref=ref, nd_song_id=nd_id, target_data=i.query_json.get("query"))
             extra = [f"nd:{songs[old[i.id]]}"] if i.id in old and songs.get(old[i.id]) else []
-            original = (await s.execute(select(PlayEvent).where(PlayEvent.user_id == i.user_id,
-                PlayEvent.event_id == i.query_json.get("star_event_id")))).scalar_one_or_none()
+            if get_settings().java_internal_url:
+                from app.favorites import sync_track_link
+                await sync_track_link(ref, nd_id)
+                original = (PlayEvent(event_id=i.query_json["star_event_id"], ref=i.query_json.get("star_ref") or ref)
+                            if i.query_json.get("star_event_id") else None)
+            else:
+                original = (await s.execute(select(PlayEvent).where(PlayEvent.user_id == i.user_id,
+                    PlayEvent.event_id == i.query_json.get("star_event_id")))).scalar_one_or_none()
             if original and original.ref:
                 extra.append(f"ref:{original.ref}")  # a picked provider file may acquire a catalog ref later
             await remember(s, target, extra_aliases=extra)
             states = await snapshot(s, i.user_id)
             state = next((x for x in states.values() if x.target_type == "track" and
-                          (x.nd_id == nd_id or ref and x.ref == ref)), None)
+                          (x.nd_id == nd_id or (ref and x.ref == ref))), None)
             if state and not state.liked:
                 # A terminal failure rolls back the promise, but a successful manual retry may restore it.
                 if original is None or state.event.event_id != original.event_id:
                     continue
                 event = await record(s, i.user_id, target, True, operation=f"retry:{original.event_id}",
                                      client="hub", context="download:retry", mirror_pending=True)
-                i.query_json = {**i.query_json, "star_event_id": event.event_id}
+                i.query_json = {**i.query_json, "star_event_id": event.event_id,
+                                **({"star_ref": event.ref or ref} if get_settings().java_internal_url else {})}
             i.query_json = {**i.query_json, "star_failed": False}
             by_user.setdefault(i.user_id, []).append(nd_id)
             if (off := songs.get(old.get(i.id))) and off != nd_id:
@@ -745,6 +759,8 @@ async def star_liked(s: AsyncSession, items: list[DownloadItem]) -> None:
                 await nd.unstar(song_ids=off)
                 bus.publish(user_id, "library", {"kind": "unstarred", "song_ids": off})
         except Exception as e:
+            if get_settings().java_internal_url and isinstance(e, HTTPException):
+                raise
             log.warning("star after download failed for user %s: %r", user_id, e)
         finally:
             await nd.aclose()
@@ -874,6 +890,7 @@ async def create_items(
                 current = await snapshot(s, batch.user_id)
                 state = next((x for x in current.values() if x.ref == ref and x.target_type == "track"), None)
                 item.query_json = {**item.query_json, "star_event_id": favorite_events[ref],
+                                   **({"star_ref": ref} if get_settings().java_internal_url else {}),
                                    "star": bool(state and state.liked), "star_cancelled": not bool(state and state.liked)}
                 if state is None or not state.liked:
                     # This quiet download was cancelled before expansion finished.
