@@ -135,7 +135,7 @@ function rollbackFixture() {
   const receipt = JSON.stringify({ release: next, checkpoint: 'checkpoint' });
   writeFileSync(join(root, 'previous.json'), receipt);
   writeFileSync(join(root, 'bin/docker'), '#!/bin/bash\nprintf "%s\\n" "$*" >> "$FIXTURE_ROOT/docker-calls"\n');
-  writeFileSync(join(root, 'bin/grep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(root, 'bin/grep'), '#!/bin/sh\nif [ "$1" = "-Fxq" ]; then exit 0; fi\nexec /usr/bin/grep "$@"\n', { mode: 0o755 });
   writeFileSync(join(root, 'bin/ufw'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(root, 'shared/server.env'), 'NOMUTE_WEB_BIND_PORT=19080\nPUBLIC_HUB_URL=https://web.example.com\nPUBLIC_MUSIC_URL=https://music.example.com\n');
   const remote = fileURLToPath(new URL('../remote.sh', import.meta.url));
@@ -179,9 +179,13 @@ for (const item of ['music', 'secrets.env']) test(`partial rollback at ${item} r
   } finally { rmSync(fixture.root, { recursive: true, force: true }); }
 });
 
-test('successful rollback switches data and checkpoint receipt together', () => {
+test('successful rollback drains a large health response and switches data and receipt together', () => {
   const fixture = rollbackFixture();
   try {
+    const curlPath = join(fixture.root, 'bin/curl');
+    writeFileSync(join(fixture.root, 'web-response'), 'hm-build\n' + 'x'.repeat(256 * 1024));
+    writeFileSync(curlPath, readFileSync(curlPath, 'utf8').replace('#!/bin/bash\n',
+      '#!/bin/bash\ncase "$*" in */) printf "hm-build\\n"; sleep 0.05; cat "$FIXTURE_ROOT/web-response"; exit $?;; esac\n'));
     const result = fixture.run();
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readlinkSync(join(fixture.root, 'current')), `releases/${fixture.next}`);

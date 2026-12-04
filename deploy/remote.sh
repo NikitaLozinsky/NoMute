@@ -25,7 +25,7 @@ check_health() {
   local release=$1 health
   health=$(curl -fsS --max-time 15 "http://127.0.0.1:$NOMUTE_WEB_BIND_PORT/healthz")
   jq -e '.ok == true and .engine == "java" and .navidrome == true and .python_hub == true' <<< "$health" >/dev/null
-  curl -fsS --max-time 10 "http://127.0.0.1:$NOMUTE_WEB_BIND_PORT/" | grep -q 'hm-build'
+  curl -fsS --max-time 10 "http://127.0.0.1:$NOMUTE_WEB_BIND_PORT/" | grep 'hm-build' >/dev/null
   [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$NOMUTE_WEB_BIND_PORT/api/nd/artists") == 401 ]]
   local expected
   expected=$(jq -r '.web_build' "$ROOT/releases/$release/manifest.json")
@@ -160,7 +160,7 @@ if ! grep -Fxq "import $ROOT/shared/Caddyfile" /etc/caddy/Caddyfile; then
     exit 1
   fi
 fi
-if command -v ufw >/dev/null && ufw status | grep -q 'Status: active'; then
+if command -v ufw >/dev/null && ufw status | grep 'Status: active' >/dev/null; then
   ufw allow "${NOMUTE_PUBLIC_MUSIC_PORT:-9444}/tcp" comment 'NoMute standalone music' >/dev/null
   ufw allow "${NOMUTE_PUBLIC_WEB_PORT:-9445}/tcp" comment 'NoMute standalone web' >/dev/null
 fi
