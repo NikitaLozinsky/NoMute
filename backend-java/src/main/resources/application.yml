@@ -43,3 +43,4 @@ nomute:
   local-favorites-enabled: ${NOMUTE_LOCAL_FAVORITES_ENABLED:false}
   local-events-enabled: ${NOMUTE_LOCAL_EVENTS_ENABLED:false}
   local-search-history-enabled: ${NOMUTE_LOCAL_SEARCH_HISTORY_ENABLED:false}
+  local-dislikes-enabled: ${NOMUTE_LOCAL_DISLIKES_ENABLED:false}

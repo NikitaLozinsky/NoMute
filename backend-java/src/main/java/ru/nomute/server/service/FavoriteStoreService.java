@@ -183,16 +183,33 @@ public class FavoriteStoreService {
                 )
                 """);
 
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS favorite_catalog_cache (
+                    cache_key TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL
+                )
+                """);
+
         if (props.localFavoritesEnabled() && !props.hubDbPath().isBlank()) {
+            Path p = Path.of(props.hubDbPath());
             Boolean done = jdbc.queryForObject(
                     "SELECT EXISTS(SELECT 1 FROM fav_migrations WHERE id='hub-favorites-v1')", Boolean.class);
             if (!Boolean.TRUE.equals(done)) {
-                Path p = Path.of(props.hubDbPath());
                 if (!Files.isRegularFile(p)) {
                     throw new IllegalStateException("Hub favorites import source does not exist: " + p);
                 }
                 migrateFromHubDb(p);
                 jdbc.update("INSERT OR IGNORE INTO fav_migrations VALUES ('hub-favorites-v1', ?)",
+                        iso(LocalDateTime.now(ZoneOffset.UTC)));
+            }
+            Boolean cacheDone = jdbc.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM fav_migrations WHERE id='hub-fav-cache-v1')", Boolean.class);
+            if (!Boolean.TRUE.equals(cacheDone)) {
+                if (!Files.isRegularFile(p)) {
+                    throw new IllegalStateException("Hub favorites import source does not exist: " + p);
+                }
+                migrateCatalogCacheFromHubDb(p);
+                jdbc.update("INSERT OR IGNORE INTO fav_migrations VALUES ('hub-fav-cache-v1', ?)",
                         iso(LocalDateTime.now(ZoneOffset.UTC)));
             }
         }
@@ -401,6 +418,75 @@ public class FavoriteStoreService {
         }
 
         return new MigrationSummary(subjectsCopied, eventsCopied, syncCopied);
+    }
+
+    @Transactional
+    public int migrateCatalogCacheFromHubDb(Path sourcePath) {
+        if (sourcePath == null || !Files.isRegularFile(sourcePath)) return 0;
+        String url = "jdbc:sqlite:file:" + sourcePath.toAbsolutePath().normalize() + "?mode=ro";
+        int copied = 0;
+        try (Connection conn = DriverManager.getConnection(url)) {
+            if (!tableExists(conn, "catalog_cache")) return 0;
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery(
+                         "SELECT key, payload_json FROM catalog_cache WHERE key LIKE 'listen:%' OR key LIKE 'mix:track:%' OR key LIKE 'dz:track:%'")) {
+                while (rs.next()) {
+                    String key = rs.getString("key");
+                    JsonNode raw = parseJson(rs.getString("payload_json"));
+                    JsonNode v = raw.path("v");
+                    if (!v.isObject()) continue;
+                    copied += jdbc.update(
+                            "INSERT OR IGNORE INTO favorite_catalog_cache (cache_key, payload_json) VALUES (?, ?)",
+                            key,
+                            writeJson(v)
+                    );
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Failed to migrate catalog_cache from Hub DB: " + sourcePath, ex);
+        }
+        return copied;
+    }
+
+    public static boolean isRelevantCatalogCacheKey(String key) {
+        return key != null && (key.startsWith("listen:") || key.startsWith("mix:track:") || key.startsWith("dz:track:"));
+    }
+
+    @Transactional
+    public void upsertCatalogCache(Map<String, JsonNode> entries) {
+        if (entries == null || entries.isEmpty()) return;
+        for (var entry : entries.entrySet()) {
+            String key = entry.getKey();
+            JsonNode value = entry.getValue();
+            if (!isRelevantCatalogCacheKey(key) || value == null || !value.isObject()) continue;
+            jdbc.update("""
+                    INSERT INTO favorite_catalog_cache (cache_key, payload_json)
+                    VALUES (?, ?)
+                    ON CONFLICT(cache_key) DO UPDATE SET payload_json = excluded.payload_json
+                    """,
+                    key,
+                    writeJson(value)
+            );
+        }
+    }
+
+    public ObjectNode loadCatalogCache(Set<String> keys) {
+        ObjectNode out = mapper.createObjectNode();
+        if (keys == null || keys.isEmpty()) return out;
+        List<String> distinct = keys.stream().filter(FavoriteStoreService::isRelevantCatalogCacheKey).distinct().toList();
+        for (int start = 0; start < distinct.size(); start += 500) {
+            List<String> chunk = distinct.subList(start, Math.min(start + 500, distinct.size()));
+            String placeholders = String.join(",", java.util.Collections.nCopies(chunk.size(), "?"));
+            jdbc.query(
+                    "SELECT cache_key, payload_json FROM favorite_catalog_cache WHERE cache_key IN (" + placeholders + ")",
+                    rs -> {
+                        JsonNode node = parseJson(rs.getString("payload_json"));
+                        if (node.isObject()) out.set(rs.getString("cache_key"), node);
+                    },
+                    chunk.toArray()
+            );
+        }
+        return out;
     }
 
     public record MigrationSummary(int subjectsCopied, int eventsCopied, int syncCopied) {}

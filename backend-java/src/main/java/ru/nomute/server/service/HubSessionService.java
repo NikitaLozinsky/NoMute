@@ -184,7 +184,11 @@ public class HubSessionService {
     }
 
     private String resolveInternalKey() {
-        if (!props.internalSecret().isBlank()) {
+        return resolveInternalKey(props);
+    }
+
+    public static String resolveInternalKey(NoMuteProperties props) {
+        if (props.internalSecret() != null && !props.internalSecret().isBlank()) {
             return props.internalSecret().trim();
         }
         String hubSecret = props.hubSecretKey();
