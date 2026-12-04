@@ -666,7 +666,8 @@ async def link_unlinked(nd) -> int:
                     from app.models import Album
                     album = await s.get(Album, t.album_id) if t.album_id else None
                     await sync_track_link(f"dz:{t.deezer_track_id}" if t.deezer_track_id else None, hit["id"],
-                                          album.deezer_album_id if album else None, track_id=t.id)
+                                          album.deezer_album_id if album else None, track_id=t.id,
+                                          deezer_track_id=t.deezer_track_id, explicit=t.explicit)
                 t.nd_song_id = hit["id"]
                 n += 1
         return n
