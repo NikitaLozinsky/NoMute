@@ -3,7 +3,7 @@ import type { MeOut } from '../api/types';
 
 export interface Session {
   me: MeOut;
-  logout: () => Promise<void>;
+  logout: () => Promise<boolean>;
 }
 
 export const SessionContext = createContext<Session | null>(null);

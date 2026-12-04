@@ -47,6 +47,8 @@ import androidx.preference.SwitchPreference;
 
 import com.eddyizm.tempus.BuildConfig;
 import com.eddyizm.tempus.R;
+import com.eddyizm.tempus.homemusic.HubConfig;
+import com.eddyizm.tempus.homemusic.HubSettings;
 import com.eddyizm.tempus.interfaces.DialogClickCallback;
 import com.eddyizm.tempus.interfaces.ScanCallback;
 import com.eddyizm.tempus.equalizer.EqualizerManager;
@@ -664,7 +666,11 @@ public class SettingsContainerFragment extends PreferenceFragmentCompat {
     }
     private void actionLogout() {
         findPreference("logout").setOnPreferenceClickListener(preference -> {
-            activity.quit();
+            if (HubConfig.isEnabled()) {
+                HubSettings.leave(activity);
+            } else {
+                activity.quit();
+            }
             return true;
         });
     }

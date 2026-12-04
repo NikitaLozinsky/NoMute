@@ -15,6 +15,7 @@ import com.google.gson.annotations.SerializedName
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -266,6 +267,24 @@ object HubClient {
         resolvedBase = null
         capabilityBase = null
         nativeSession = null
+        cookieJar.clear()
+    }
+
+    /** Revokes the active Hub session for the selected server/account without triggering an auto-login. */
+    @JvmStatic
+    @WorkerThread
+    fun logoutCurrentSession(): LogoutOutcome {
+        if (!HubConfig.isBoundTo(Preferences.getServer())) return LogoutOutcome(LogoutStatus.NO_SESSION)
+        val base = runCatching { baseUrl() }.getOrElse {
+            HubConfig.remoteUrl().ifEmpty { HubConfig.localUrl().orEmpty() }
+        }
+        if (base.isEmpty()) return LogoutOutcome(LogoutStatus.NO_SESSION)
+        val target = HubConfig.loginTarget(base)
+        val activeNative = nativeSession?.takeIf { target != null && it.target == target }
+        val targetBase = activeNative?.target?.base ?: base
+        val cookieHeader = activeNative?.cookie
+            ?: targetBase.toHttpUrlOrNull()?.let { cookieJar.cookieHeader(it) }
+        return HubSessionLogout.revoke(fixedCookieHttp, targetBase, cookieHeader)
     }
 
     @Volatile private var capabilityBase: String? = null
@@ -762,7 +781,7 @@ object HubClient {
 
     /** OkHttp cookies stored in the WebView cookie store, with a memory fallback when WebView is unavailable. */
     private class WebViewCookieJar : CookieJar {
-        private val memory = ConcurrentHashMap<String, MutableMap<String, Cookie>>()
+        private val memory = MemoryCookieStore()
 
         private fun manager(): CookieManager? = try {
             CookieManager.getInstance()
@@ -775,14 +794,23 @@ object HubClient {
             val cm = manager()
             for (c in cookies) {
                 if (cm != null) cm.setCookie(url.toString(), c.toString())
-                else memory.getOrPut(url.host) { ConcurrentHashMap() }[c.name] = c
             }
+            if (cm == null) memory.save(url, cookies)
         }
 
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            val cm = manager() ?: return memory[url.host]?.values?.filter { it.matches(url) }.orEmpty()
+            val cm = manager() ?: return memory.matching(url)
             val header = cm.getCookie(url.toString()) ?: return emptyList()
             return header.split(';').mapNotNull { Cookie.parse(url, it.trim()) }
+        }
+
+        fun cookieHeader(url: HttpUrl): String? {
+            val list = loadForRequest(url)
+            return if (list.isEmpty()) null else list.joinToString("; ") { "${it.name}=${it.value}" }
+        }
+
+        fun clear() {
+            memory.clear()
         }
     }
 }

@@ -183,6 +183,12 @@
     <string name="homemusic_leave_title">Выйти с сервера?</string>
     <string name="homemusic_leave_message">Телефон забудет аккаунт %1$s на сервере %2$s, музыка остановится. Чтобы вернуться, снова выберите сервер и войдите.</string>
     <string name="homemusic_leave_ok">Выйти</string>
+    <string name="homemusic_leave_revoked">Сессия на сервере завершена</string>
+    <string name="homemusic_leave_offline_title">Сервер не подтвердил выход</string>
+    <string name="homemusic_leave_offline_message">Не удалось отозвать сессию на сервере (%1$s). Повторить попытку или выйти только на этом телефоне?</string>
+    <string name="homemusic_leave_retry">Повторить</string>
+    <string name="homemusic_leave_local_only">Выйти на телефоне</string>
+    <string name="homemusic_leave_unconfirmed">Аккаунт удалён с телефона, но отзыв сессии на сервере не подтверждён</string>
     <string name="homemusic_share_title">Отправить</string>
     <string name="homemusic_selection_count">Выбрано: %1$d</string>
     <string name="homemusic_selection_close">Отменить выбор</string>
