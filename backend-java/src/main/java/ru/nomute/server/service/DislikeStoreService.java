@@ -282,6 +282,7 @@ public class DislikeStoreService {
      */
     public void notifyHubDislikeEvent(
             long userId,
+            String sessionToken,
             String kind,
             String ref,
             String ndSongId,
@@ -307,12 +308,14 @@ public class DislikeStoreService {
             body.put("context", context);
             body.put("target_type", targetType == null ? "track" : targetType);
             byte[] payload = mapper.writeValueAsBytes(body);
-            HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl.replaceAll("/+$", "") + "/internal/plays/dislike-event"))
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl.replaceAll("/+$", "") + "/internal/plays/dislike-event"))
                     .timeout(Duration.ofSeconds(2))
                     .header("Content-Type", "application/json")
-                    .header(HubSessionService.INTERNAL_KEY_HEADER, key)
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
-                    .build();
+                    .header(HubSessionService.INTERNAL_KEY_HEADER, key);
+            if (sessionToken != null && !sessionToken.isBlank()) {
+                builder.header("Cookie", HubSessionService.SESSION_COOKIE + "=" + sessionToken);
+            }
+            HttpRequest req = builder.POST(HttpRequest.BodyPublishers.ofByteArray(payload)).build();
             HttpResponse<Void> resp = hubHttp.send(req, HttpResponse.BodyHandlers.discarding());
             if (resp.statusCode() >= 400) {
                 LOG.warn("Hub dislike audit hook returned HTTP {}", resp.statusCode());

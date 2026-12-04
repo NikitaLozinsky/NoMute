@@ -103,6 +103,7 @@ public class DislikeController {
         }
         store.notifyHubDislikeEvent(
                 user.id(),
+                HubSessionService.extractSessionToken(request),
                 "dislike",
                 nonEmpty(out.artist_ref()) ? out.artist_ref() : out.ref(),
                 out.nd_song_id(),
@@ -130,6 +131,7 @@ public class DislikeController {
             String trimmedClient = client == null || client.isBlank() ? "pwa" : client.substring(0, Math.min(32, client.length()));
             store.notifyHubDislikeEvent(
                     user.id(),
+                    HubSessionService.extractSessionToken(request),
                     "undislike",
                     nonEmpty(artistRef) ? artistRef : ref,
                     ndSongId,
@@ -150,6 +152,7 @@ public class DislikeController {
         }
         store.notifyHubDislikeEvent(
                 user.id(),
+                HubSessionService.extractSessionToken(request),
                 "undislike",
                 nonEmpty(removed.artist_ref()) ? removed.artist_ref() : removed.ref(),
                 removed.nd_song_id(),

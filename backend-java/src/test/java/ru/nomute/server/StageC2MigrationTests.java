@@ -56,6 +56,7 @@ class StageC2MigrationTests {
     private static HttpServer hub;
     private static final AtomicInteger LIBRARY_CTX_CALLS = new AtomicInteger();
     private static final List<JsonNode> AUDIT_EVENTS = new CopyOnWriteArrayList<>();
+    private static final List<String> AUDIT_COOKIES = new CopyOnWriteArrayList<>();
 
     @DynamicPropertySource
     static void setup(DynamicPropertyRegistry r) throws Exception {
@@ -66,6 +67,8 @@ class StageC2MigrationTests {
         });
         hub.createContext("/internal/plays/dislike-event", ex -> {
             assertEquals(INTERNAL_KEY, ex.getRequestHeaders().getFirst("X-NoMute-Internal-Key"));
+            String cookie = ex.getRequestHeaders().getFirst("Cookie");
+            if (cookie != null) AUDIT_COOKIES.add(cookie);
             byte[] body = ex.getRequestBody().readAllBytes();
             AUDIT_EVENTS.add(JSON.readTree(body));
             reply(ex, 200, "{\"ok\":true}");
@@ -175,6 +178,7 @@ class StageC2MigrationTests {
     @Order(2)
     void publicDislikesMigrateValidateDeduplicateRemoveAndForwardAuditEvents() throws Exception {
         AUDIT_EVENTS.clear();
+        AUDIT_COOKIES.clear();
         Cookie session1 = new Cookie("hm_session", "c2-cookie-1");
 
         mvc.perform(get("/api/dislikes")).andExpect(status().isUnauthorized());
@@ -216,6 +220,8 @@ class StageC2MigrationTests {
         long createdId = JSON.readTree(addedJson).path("id").asLong();
 
         assertEquals(1, AUDIT_EVENTS.size());
+        assertEquals(1, AUDIT_COOKIES.size());
+        assertEquals("hm_session=c2-cookie-1", AUDIT_COOKIES.get(0));
         assertEquals("dislike", AUDIT_EVENTS.get(0).path("kind").asText());
         assertEquals("track", AUDIT_EVENTS.get(0).path("target_type").asText());
         assertEquals("wave:w1", AUDIT_EVENTS.get(0).path("context").asText());

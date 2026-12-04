@@ -129,8 +129,39 @@ object HubSettings {
      * Signs out as Tempus's «Выйти» does, but first deletes the saved account, so the sign-in screen starts
      * over from the server step with nothing filled in from it.
      */
-    private fun leave(activity: MainActivity) {
+    /**
+     * Revokes the current server session while credentials and cookies are still intact, then forgets the local
+     * account and signs out of Tempus. Offers retry or local-only sign-out if the server cannot be reached.
+     */
+    @JvmStatic
+    fun leave(activity: MainActivity) {
         val id = Preferences.getServerId()
+        HomeMusic.io.execute {
+            val outcome = HubClient.logoutCurrentSession()
+            HomeMusic.main.post {
+                if (activity.isFinishing || activity.isDestroyed) return@post
+                when (outcome.status) {
+                    LogoutStatus.REVOKED -> completeLeave(activity, id, R.string.homemusic_leave_revoked)
+                    LogoutStatus.ALREADY_EXPIRED, LogoutStatus.NO_SESSION -> completeLeave(activity, id, null)
+                    LogoutStatus.FAILED -> {
+                        val reason = outcome.message?.takeIf { it.isNotBlank() } ?: "?"
+                        MaterialAlertDialogBuilder(activity)
+                            .setTitle(R.string.homemusic_leave_offline_title)
+                            .setMessage(activity.getString(R.string.homemusic_leave_offline_message, reason))
+                            .setPositiveButton(R.string.homemusic_leave_retry) { _, _ -> leave(activity) }
+                            .setNeutralButton(R.string.homemusic_leave_local_only) { _, _ ->
+                                completeLeave(activity, id, R.string.homemusic_leave_unconfirmed)
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun completeLeave(activity: MainActivity, id: String?, statusMessageRes: Int?) {
+        val appContext = activity.applicationContext
         HomeMusic.io.execute {
             if (id != null) {
                 runCatching {
@@ -140,6 +171,9 @@ object HubSettings {
             }
             HomeMusic.main.post {
                 if (!activity.isFinishing && !activity.isDestroyed) activity.quit()
+                if (statusMessageRes != null) {
+                    Toast.makeText(appContext, statusMessageRes, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

@@ -13,8 +13,10 @@ import { EMBEDDED, STANDALONE } from './lib/embedded';
 import { applyAuroraForRoute } from './lib/theme';
 import { hubEvents } from './lib/events';
 import { restoreListening, stopListening } from './lib/listen';
+import { performLogout } from './lib/logout';
 import { restoreWave } from './lib/wave';
 import { resetStars } from './lib/stars';
+import { toast } from './lib/ui';
 import { startNotificationWatcher, stopNotificationWatcher } from './lib/notify';
 import { SessionContext } from './lib/session';
 import { matchPath, navigate, useRoute, type Route } from './lib/router';
@@ -169,17 +171,25 @@ export function App() {
     if (me && !resolved) navigate(START, { replace: true });
   }, [me, resolved]);
 
-  const logout = useCallback(async () => {
-    try {
-      await api.logout();
-    } catch {
-      /* ignore: we drop the session anyway */
+  const logout = useCallback(async (): Promise<boolean> => {
+    const res = await performLogout({
+      callLogout: () => api.logout(),
+      clearSession: () => {
+        invalidateCache();
+        stopListening();
+        resetStars();
+        setMe(null);
+        navigate(START, { replace: true });
+      },
+      formatError: errorMessage,
+    });
+    if (!res.ok) {
+      toast(`Не удалось выйти: ${res.error ?? 'ошибка сети'}`, 'error', {
+        label: 'Повторить',
+        run: () => void logout(),
+      });
     }
-    invalidateCache();
-    stopListening();
-    resetStars();
-    setMe(null);
-    navigate(START, { replace: true });
+    return res.ok;
   }, []);
 
   if (me === undefined) {

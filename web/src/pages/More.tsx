@@ -29,6 +29,8 @@ export function MorePage() {
   const { me, logout } = useSession();
   const [perm, setPerm] = useState<NotifyPermission>(notifyPermission);
   const [canInstall, setCanInstall] = useState(!!deferredInstall);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const smart = useSmartEnabled();
   const theme = useTheme();
   const stylePreset = useStylePreset();
@@ -60,8 +62,23 @@ export function MorePage() {
     setCanInstall(false);
   };
 
+  const runLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutFailed(false);
+    try {
+      const ok = await logout();
+      if (!ok) setLogoutFailed(true);
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
   const doLogout = async () => {
-    if (await confirmDialog({ title: 'Выйти из аккаунта?', okLabel: 'Выйти' })) await logout();
+    if (loggingOut) return;
+    if (await confirmDialog({ title: 'Выйти из аккаунта?', okLabel: 'Выйти' })) {
+      await runLogout();
+    }
   };
 
   const permText: Record<NotifyPermission, string> = {
@@ -171,8 +188,27 @@ export function MorePage() {
           right={perm === 'granted' ? <Icon name="check" size={20} className="text-accent" /> : undefined}
         />
         {canInstall && !standalone && <Item icon="install" title="Установить приложение" sub="На домашний экран, с «Поделиться» → NoMute" onClick={install} />}
-        <Item icon="logout" title="Выйти" onClick={doLogout} danger />
+        <Item
+          icon="logout"
+          title={loggingOut ? 'Выходим…' : 'Выйти'}
+          sub={logoutFailed ? 'Не удалось завершить сессию на сервере — нажмите, чтобы повторить' : undefined}
+          onClick={logoutFailed ? runLogout : doLogout}
+          danger
+        />
       </ul>
+      {logoutFailed && (
+        <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-fg">
+          <span>Выход не завершён: сервер не ответил. Сессия остаётся активной.</span>
+          <button
+            type="button"
+            onClick={() => void runLogout()}
+            disabled={loggingOut}
+            className="shrink-0 rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+          >
+            Повторить
+          </button>
+        </div>
+      )}
 
       <p className="px-6 py-6 text-center text-xs text-dim">NoMute · личный музыкальный сервис</p>
     </div>
