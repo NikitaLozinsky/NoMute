@@ -6,12 +6,12 @@ from datetime import date
 from zoneinfo import ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import plays
 from app.api.schemas import DislikeIn, DislikeOut, PlayEventRejected, PlayEventsIn, PlayEventsOut
 from app.auth import current_user
+from app.config import get_settings
 from app.db import get_session
 from app.models import Dislike, User
 
@@ -57,8 +57,7 @@ def _out(d: Dislike) -> DislikeOut:
 
 @router.get("/api/dislikes", response_model=list[DislikeOut])
 async def list_dislikes(user: User = Depends(current_user), s: AsyncSession = Depends(get_session, scope="function")):
-    rows = (await s.execute(select(Dislike).where(Dislike.user_id == user.id)
-                            .order_by(Dislike.created_at.desc(), Dislike.id.desc()))).scalars()
+    rows = await plays.list_dislikes(s, user.id)
     return [_out(d) for d in rows]
 
 
@@ -91,10 +90,12 @@ async def remove(ref: str | None = None, nd_song_id: str | None = None, artist_r
 @router.delete("/api/dislikes/{dislike_id}")
 async def remove_one(dislike_id: int, user: User = Depends(current_user),
                      s: AsyncSession = Depends(get_session, scope="function")):
-    d = await s.get(Dislike, dislike_id)
+    d = (next((row for row in await plays.list_dislikes(s, user.id) if row.id == dislike_id), None)
+         if get_settings().java_internal_url else await s.get(Dislike, dislike_id))
     if d is None or d.user_id != user.id:
         raise HTTPException(404, "Не найдено")
     await plays.dislike_event(s, user.id, "undislike", ref=d.artist_ref or d.ref, nd_song_id=d.nd_song_id,
                               client="pwa", target_type="artist" if d.artist_ref else "track")
-    await s.delete(d)
+    if not await plays.delete_dislike_by_id(s, user.id, dislike_id):
+        raise HTTPException(404, "Не найдено")
     return {"removed": 1}

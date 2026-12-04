@@ -20,15 +20,31 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from pydantic import ValidationError
+import httpx
+from fastapi import HTTPException
+from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.schemas import PlayEventIn
+from app.api.schemas import DislikeOut, PlayEventIn
 from app.catalog.models import split_ref
+from app.config import get_settings
 from app.db import session_scope
-from app.models import CatalogCache, DownloadItem, Dislike, Import, ImportItem, NavidromeSync, PlayEvent, Track, User, utcnow
+from app.models import (
+    CatalogCache,
+    Dislike,
+    DownloadItem,
+    Import,
+    ImportItem,
+    NavidromeSync,
+    PlayEvent,
+    Track,
+    User,
+    utcnow,
+)
+from app.security import internal_auth_key
 
 log = logging.getLogger(__name__)
 
@@ -279,8 +295,8 @@ async def record_events(s: AsyncSession, user_id: int, raw: Iterable[Any], now: 
             continue
         out.accepted += 1
         if e.kind in ("like", "unlike"):
-            from app.favorites import remember
             from app.api.schemas import FavoriteTarget
+            from app.favorites import remember
 
             await remember(s, FavoriteTarget(target_type=e.target_type, ref=ref, nd_song_id=nd,
                                              nd_album_id=e.nd_album_id, nd_artist_id=e.nd_artist_id,
@@ -338,6 +354,53 @@ async def imported_likes(s: AsyncSession, user_id: int) -> set[str]:
 # --- «Не нравится» ---------------------------------------------------------------------------------------------
 
 
+class _Removed(BaseModel):
+    removed: int = Field(ge=0)
+
+
+async def _java_dislikes(method: str, response_type, *, path: str = "", payload=None, params=None):
+    try:
+        async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
+            response = await client.request(method, f"{get_settings().java_internal_url.rstrip('/')}/internal/dislikes{path}",
+                headers={"X-NoMute-Internal-Key": internal_auth_key()}, params=params,
+                **({"json": jsonable_encoder(payload)} if payload is not None else {}))
+        if method == "DELETE" and response.status_code == 404:
+            return None
+        if response.status_code != 200:
+            raise HTTPException(502, "Сервис дизлайков недоступен")
+        return TypeAdapter(response_type).validate_python(response.json())
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+        raise HTTPException(502, "Сервис дизлайков недоступен") from exc
+
+
+def _dislike_row(row: DislikeOut, user_id: int) -> Dislike:
+    values = row.model_dump()
+    values["created_at"] = row.created_at.replace(tzinfo=None) - (row.created_at.utcoffset() or timedelta(0))
+    return Dislike(**values, user_id=user_id)
+
+
+async def list_dislikes(s: AsyncSession, user_id: int, before: datetime | None = None) -> list[Dislike]:
+    if before is not None:
+        before = before.replace(tzinfo=None) - (before.utcoffset() or timedelta(0))
+    if get_settings().java_internal_url:
+        params = {"user_id": user_id}
+        if before is not None:
+            params["before"] = before.isoformat()
+        rows = await _java_dislikes("GET", list[DislikeOut], params=params)
+        return [_dislike_row(row, user_id) for row in rows]
+    query = select(Dislike).where(Dislike.user_id == user_id)
+    if before is not None:
+        query = query.where(Dislike.created_at <= before)
+    return list(await s.scalars(query.order_by(Dislike.created_at.desc(), Dislike.id.desc())))
+
+
+async def delete_dislike_by_id(s: AsyncSession, user_id: int, dislike_id: int) -> bool:
+    if get_settings().java_internal_url:
+        return await _java_dislikes("DELETE", _Removed, path=f"/{dislike_id}", params={"user_id": user_id}) is not None
+    result = await s.execute(delete(Dislike).where(Dislike.user_id == user_id, Dislike.id == dislike_id))
+    return bool(result.rowcount)
+
+
 def _target(ref: str | None, nd_song_id: str | None, artist_ref: str | None):
     if artist_ref:
         return Dislike.artist_ref == artist_ref
@@ -351,6 +414,10 @@ async def add_dislike(s: AsyncSession, user_id: int, *, ref: str | None = None, 
                       source: str, complete: bool = True) -> Dislike | None:
     """«Не нравится» a track (by `ref` and/or `nd_song_id`) or an artist (`artist_ref`); the same target twice is
     one row (the ids it lacked are filled in). None: nothing to name."""
+    if get_settings().java_internal_url:
+        row = await _java_dislikes("POST", DislikeOut | None, path="/add", payload=dict(user_id=user_id, ref=ref,
+            nd_song_id=nd_song_id, artist_ref=artist_ref, artist=artist, title=title, source=source, complete=complete))
+        return _dislike_row(row, user_id) if row is not None else None
     if not artist_ref and complete:
         ref, nd_song_id = await Ids(s).complete(ref, nd_song_id)
     cond = _target(ref, nd_song_id, artist_ref)
@@ -369,6 +436,10 @@ async def add_dislike(s: AsyncSession, user_id: int, *, ref: str | None = None, 
 
 async def remove_dislikes(s: AsyncSession, user_id: int, *, ref: str | None = None, nd_song_id: str | None = None,
                           artist_ref: str | None = None, complete: bool = True) -> int:
+    if get_settings().java_internal_url:
+        result = await _java_dislikes("POST", _Removed, path="/remove", payload=dict(user_id=user_id, ref=ref,
+            nd_song_id=nd_song_id, artist_ref=artist_ref, complete=complete))
+        return result.removed
     if not artist_ref and complete:
         ref, nd_song_id = await Ids(s).complete(ref, nd_song_id)
     cond = _target(ref, nd_song_id, artist_ref)

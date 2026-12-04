@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import hmac
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth
+from app import auth, plays
 from app.api.schemas import PlaylistAddIn, PlaylistCreateIn, PlaylistRemoveIn
 from app.db import get_session
 from app.security import decrypt, internal_auth_key
@@ -108,3 +109,21 @@ async def playlist_add_input(body: PlaylistAddIn, _user=Depends(auth.current_use
         by_id.update((await s.execute(select(Track.id, Track.nd_song_id).where(Track.id.in_(ids[start:start + 500])))).all())
     return JSONResponse({"song_ids": [*body.song_ids, *(by_id[i] for i in body.library_track_ids if by_id.get(i))]},
                         headers={"Cache-Control": "no-store"})
+
+
+class DislikeEventIn(BaseModel):
+    user_id: int = Field(ge=1)
+    kind: Literal["dislike", "undislike"]
+    ref: str | None = Field(default=None, max_length=64)
+    nd_song_id: str | None = Field(default=None, max_length=64)
+    client: str = Field(default="pwa", min_length=1, max_length=32)
+    context: str | None = Field(default=None, max_length=128)
+    target_type: Literal["track", "artist"] = "track"
+
+
+@router.post("/plays/dislike-event", dependencies=[Depends(_require_internal_key)])
+async def dislike_event(body: DislikeEventIn, s: AsyncSession = Depends(get_session, scope="function")):
+    await plays.dislike_event(s, body.user_id, body.kind, ref=body.ref, nd_song_id=body.nd_song_id,
+                              client=body.client, context=body.context, target_type=body.target_type)
+    await s.commit()
+    return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})

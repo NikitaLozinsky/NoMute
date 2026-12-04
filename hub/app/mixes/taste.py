@@ -26,8 +26,8 @@ from app.catalog.models import CatalogTrack, split_ref
 from app.library.owned import quiet
 from app.matching.normalize import fingerprint, normalize_artist
 from app.mixes.embedder import song_key
-from app.models import Dislike, DownloadItem, MixSettings, Track, User, utcnow
-from app.plays import Ids, user_events
+from app.models import DownloadItem, MixSettings, Track, User, utcnow
+from app.plays import Ids, list_dislikes, user_events
 
 log = logging.getLogger(__name__)
 
@@ -273,7 +273,7 @@ async def build_profile(s: AsyncSession, user: User, now: datetime | None = None
         t.downloaded = True  # no weight of its own (M4)
         t.last_event = max(filter(None, [t.last_event, item.created_at]), default=None)
 
-    for d in (await s.execute(select(Dislike).where(Dislike.user_id == user.id))).scalars():
+    for d in await list_dislikes(s, user.id):
         if d.artist_ref:
             p.disliked_artist_refs.add(d.artist_ref)
             if d.artist:
