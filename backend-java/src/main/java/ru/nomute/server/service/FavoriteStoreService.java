@@ -168,9 +168,13 @@ public class FavoriteStoreService {
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS favorite_library_tracks (
                     track_id INTEGER PRIMARY KEY,
-                    nd_song_id TEXT NOT NULL
+                    nd_song_id TEXT NOT NULL,
+                    deezer_track_id TEXT,
+                    explicit INTEGER
                 )
                 """);
+        ensureLibraryTrackColumns();
+        jdbc.execute("CREATE INDEX IF NOT EXISTS ix_fav_lib_tracks_song_id ON favorite_library_tracks(nd_song_id)");
 
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS fav_migrations (
@@ -300,16 +304,19 @@ public class FavoriteStoreService {
                         ? "LEFT JOIN albums a ON a.id = t.album_id"
                         : "";
                 String albumCol = tableExists(conn, "albums") ? "a.deezer_album_id" : "NULL";
+                String explicitCol = columnExists(conn, "tracks", "explicit") ? "t.explicit" : "NULL";
                 try (Statement st = conn.createStatement();
                      ResultSet rs = st.executeQuery(
-                             "SELECT t.id AS track_id, t.nd_song_id, t.deezer_track_id, " + albumCol + " AS dz_album " +
+                             "SELECT t.id AS track_id, t.nd_song_id, t.deezer_track_id, " + explicitCol + " AS explicit, " + albumCol + " AS dz_album " +
                              "FROM tracks t " + albumJoin + " WHERE t.nd_song_id IS NOT NULL ORDER BY t.id DESC")) {
                     while (rs.next()) {
                         long trackId = rs.getLong("track_id");
                         String songId = rs.getString("nd_song_id");
                         String dzTrack = rs.getString("deezer_track_id");
+                        Object expRaw = rs.getObject("explicit");
+                        Boolean explicit = expRaw == null ? null : (expRaw instanceof Boolean b ? b : ((Number) expRaw).intValue() != 0);
                         String dzAlbum = rs.getString("dz_album");
-                        upsertLibraryTrack(trackId, songId);
+                        upsertLibraryTrack(trackId, songId, dzTrack, explicit);
                         String ref = dzTrack != null && !dzTrack.isBlank() ? "dz:" + dzTrack : null;
                         if (ref != null || (dzAlbum != null && !dzAlbum.isBlank())) {
                             upsertTrackLink(ref, songId, dzAlbum);
@@ -399,12 +406,70 @@ public class FavoriteStoreService {
     public record MigrationSummary(int subjectsCopied, int eventsCopied, int syncCopied) {}
 
     public void upsertLibraryTrack(long trackId, String ndSongId) {
+        upsertLibraryTrack(trackId, ndSongId, null, null);
+    }
+
+    public void upsertLibraryTrack(long trackId, String ndSongId, String deezerTrackId, Boolean explicit) {
         if (trackId <= 0 || ndSongId == null || ndSongId.isBlank()) return;
+        String cleanDz = (deezerTrackId == null || deezerTrackId.isBlank()) ? null : deezerTrackId;
+        Integer explicitInt = explicit == null ? null : (explicit ? 1 : 0);
         jdbc.update("""
-                INSERT INTO favorite_library_tracks (track_id, nd_song_id)
-                VALUES (?, ?)
-                ON CONFLICT(track_id) DO UPDATE SET nd_song_id = excluded.nd_song_id
-                """, trackId, ndSongId);
+                INSERT INTO favorite_library_tracks (track_id, nd_song_id, deezer_track_id, explicit)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(track_id) DO UPDATE SET
+                    nd_song_id = excluded.nd_song_id,
+                    deezer_track_id = COALESCE(excluded.deezer_track_id, favorite_library_tracks.deezer_track_id),
+                    explicit = COALESCE(excluded.explicit, favorite_library_tracks.explicit)
+                """, trackId, ndSongId, cleanDz, explicitInt);
+    }
+
+    public ObjectNode resolveTrackMetaBySongIds(JsonNode songs) {
+        ObjectNode out = mapper.createObjectNode();
+        if (songs == null || !songs.isArray() || songs.isEmpty()) return out;
+        Set<String> ids = new LinkedHashSet<>();
+        for (JsonNode song : songs) {
+            String songId = song.path("id").asText("");
+            if (!songId.isEmpty()) ids.add(songId);
+        }
+        if (ids.isEmpty()) return out;
+
+        List<String> distinct = new ArrayList<>(ids);
+        for (int start = 0; start < distinct.size(); start += 500) {
+            List<String> chunk = distinct.subList(start, Math.min(start + 500, distinct.size()));
+            String placeholders = String.join(",", java.util.Collections.nCopies(chunk.size(), "?"));
+            jdbc.query(
+                    "SELECT track_id, nd_song_id, deezer_track_id, explicit FROM favorite_library_tracks WHERE nd_song_id IN (" + placeholders + ") ORDER BY track_id ASC",
+                    rs -> {
+                        String songId = rs.getString("nd_song_id");
+                        ObjectNode tr = out.putObject(songId);
+                        tr.put("id", rs.getLong("track_id"));
+                        putNullable(tr, "deezer_track_id", rs.getString("deezer_track_id"));
+                        Object exp = rs.getObject("explicit");
+                        if (exp == null) tr.putNull("explicit");
+                        else tr.put("explicit", ((Number) exp).intValue() != 0);
+                    },
+                    chunk.toArray()
+            );
+            jdbc.query(
+                    "SELECT nd_song_id, ref FROM favorite_track_links WHERE nd_song_id IN (" + placeholders + ") AND ref LIKE 'dz:%' ORDER BY id ASC",
+                    rs -> {
+                        String songId = rs.getString("nd_song_id");
+                        String ref = rs.getString("ref");
+                        if (ref == null || ref.length() <= 3) return;
+                        ObjectNode tr = out.path(songId).isObject() ? (ObjectNode) out.get(songId) : null;
+                        if (tr == null) {
+                            tr = out.putObject(songId);
+                            tr.putNull("id");
+                            tr.put("deezer_track_id", ref.substring(3));
+                            tr.putNull("explicit");
+                        } else if (tr.path("deezer_track_id").isNull()) {
+                            tr.put("deezer_track_id", ref.substring(3));
+                        }
+                    },
+                    chunk.toArray()
+            );
+        }
+        return out;
     }
 
     public Map<Long, String> resolveLibraryTrackIds(List<Long> trackIds) {
@@ -717,6 +782,29 @@ public class FavoriteStoreService {
                 data,
                 rs.getString("enriched_at")
         );
+    }
+
+    private void ensureLibraryTrackColumns() {
+        Set<String> cols = new java.util.HashSet<>();
+        jdbc.query("PRAGMA table_info(favorite_library_tracks)", rs -> {
+            cols.add(rs.getString("name"));
+        });
+        if (!cols.contains("deezer_track_id")) {
+            jdbc.execute("ALTER TABLE favorite_library_tracks ADD COLUMN deezer_track_id TEXT");
+        }
+        if (!cols.contains("explicit")) {
+            jdbc.execute("ALTER TABLE favorite_library_tracks ADD COLUMN explicit INTEGER");
+        }
+    }
+
+    private static boolean columnExists(Connection conn, String table, String column) throws SQLException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) {
+                if (column.equalsIgnoreCase(rs.getString("name"))) return true;
+            }
+            return false;
+        }
     }
 
     private static boolean tableExists(Connection conn, String name) throws SQLException {

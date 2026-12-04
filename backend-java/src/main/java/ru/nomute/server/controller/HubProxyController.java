@@ -70,6 +70,18 @@ public class HubProxyController {
             resp.setContentType("application/json;charset=UTF-8");
             return out -> out.write("{\"detail\":\"Method Not Allowed\"}".getBytes(StandardCharsets.UTF_8));
         }
+        if (props.localEventsEnabled() && "/api/events".equals(req.getRequestURI())) {
+            resp.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            resp.setHeader("Allow", "GET, HEAD");
+            resp.setContentType("application/json;charset=UTF-8");
+            return out -> out.write("{\"detail\":\"Method Not Allowed\"}".getBytes(StandardCharsets.UTF_8));
+        }
+        if (props.localSearchHistoryEnabled() && "/api/search/history".equals(req.getRequestURI())) {
+            resp.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            resp.setHeader("Allow", "GET, HEAD, POST, DELETE");
+            resp.setContentType("application/json;charset=UTF-8");
+            return out -> out.write("{\"detail\":\"Method Not Allowed\"}".getBytes(StandardCharsets.UTF_8));
+        }
         String target = buildTargetUri(req);
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(target))

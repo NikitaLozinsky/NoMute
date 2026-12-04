@@ -211,6 +211,16 @@ public class InternalFavoritesController {
         String ref = FavoriteInputParser.optionalString(root, "ref", List.of("body", "ref"), 1, 64, errors);
         String ndSongId = FavoriteInputParser.optionalString(root, "nd_song_id", List.of("body", "nd_song_id"), 1, 64, errors);
         String dzAlbumId = FavoriteInputParser.optionalString(root, "deezer_album_id", List.of("body", "deezer_album_id"), 1, 32, errors);
+        String dzTrackId = FavoriteInputParser.optionalString(root, "deezer_track_id", List.of("body", "deezer_track_id"), 1, 32, errors);
+        Boolean explicit = null;
+        JsonNode explicitNode = root.get("explicit");
+        if (explicitNode != null && !explicitNode.isNull()) {
+            if (!explicitNode.isBoolean()) {
+                errors.add(FavoriteInputParser.error("bool_parsing", List.of("body", "explicit"), "Input should be a valid boolean"));
+            } else {
+                explicit = explicitNode.asBoolean();
+            }
+        }
         Long trackId = null;
         JsonNode trackIdNode = root.get("track_id");
         if (trackIdNode != null && !trackIdNode.isNull()) {
@@ -225,8 +235,11 @@ public class InternalFavoritesController {
         }
         if (!errors.isEmpty()) throw new ValidationFailure(errors);
 
+        if (dzTrackId == null && ref != null && ref.startsWith("dz:") && ref.length() > 3) {
+            dzTrackId = ref.substring(3);
+        }
         store.upsertTrackLink(ref, ndSongId, dzAlbumId);
-        if (trackId != null) store.upsertLibraryTrack(trackId, ndSongId);
+        if (trackId != null) store.upsertLibraryTrack(trackId, ndSongId, dzTrackId, explicit);
         return noStore(mapper.createObjectNode().put("ok", true));
     }
 
