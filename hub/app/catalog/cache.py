@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
+import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert
 
+from app.config import get_settings
 from app.db import session_scope
 from app.models import CatalogCache, utcnow
+from app.security import internal_auth_key
+
+log = logging.getLogger(__name__)
 
 
 async def cache_get(key: str) -> Any | None:
@@ -30,6 +36,7 @@ async def cache_set(key: str, value: Any, ttl_s: int) -> None:
     stmt = stmt.on_conflict_do_update(index_elements=[CatalogCache.key], set_={k: stmt.excluded[k] for k in row if k != "key"})
     async with session_scope() as s:
         await s.execute(stmt)
+    await _sync_java({key: value})
 
 
 async def cache_set_many(values: dict[str, Any], ttl_s: int) -> None:
@@ -43,6 +50,23 @@ async def cache_set_many(values: dict[str, Any], ttl_s: int) -> None:
                                       set_={k: stmt.excluded[k] for k in ("payload_json", "ttl_s", "fetched_at")})
     async with session_scope() as s:
         await s.execute(stmt, rows)
+    await _sync_java(values)
+
+
+async def _sync_java(values: dict[str, Any]) -> None:
+    if not get_settings().java_internal_url:
+        return
+    entries = {k: v for k, v in values.items() if k.startswith(("listen:", "mix:track:", "dz:track:")) and isinstance(v, dict)}
+    if not entries:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
+            response = await client.post(f"{get_settings().java_internal_url.rstrip('/')}/internal/favorites/catalog-cache",
+                                         headers={"X-NoMute-Internal-Key": internal_auth_key()}, json={"entries": entries})
+        if response.status_code != 200:
+            log.warning("Java catalog cache sync failed: HTTP %s", response.status_code)
+    except Exception as exc:
+        log.warning("Java catalog cache sync failed: %s", type(exc).__name__)
 
 
 async def cache_delete(key: str) -> None:

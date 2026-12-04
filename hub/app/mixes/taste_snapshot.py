@@ -1,4 +1,4 @@
-"""Explicit inputs to taste math; local batch loading has no network or write side effects."""
+"""Explicit inputs to taste math from Hub metadata and the configured dislikes owner."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -89,7 +89,7 @@ class TasteSnapshot:
 
 
 async def load_snapshot(session, user_id: int, *, now: datetime) -> TasteSnapshot:
-    """Read local inputs in batches, keeping permanent decisions outside the score window.
+    """Read Hub inputs in batches and current dislikes from their configured owner.
 
     Historical evaluation uses evaluate.read_snapshot instead: mutable current tables are
     suitable for an online read only. No profile cache or ORM mutation is introduced here.
@@ -98,8 +98,8 @@ async def load_snapshot(session, user_id: int, *, now: datetime) -> TasteSnapsho
 
     from app.favorites import AliasIndex, aliases
     from app.library.owned import quiet
-    from app.models import Album, Dislike, DownloadItem, FavoriteSubject, MixSettings, PlayEvent, Track
-    from app.plays import Ids
+    from app.models import Album, DownloadItem, FavoriteSubject, MixSettings, PlayEvent, Track
+    from app.plays import Ids, list_dislikes
 
     now = utc(now)
     rows = list((await session.execute(select(PlayEvent).where(
@@ -117,8 +117,7 @@ async def load_snapshot(session, user_id: int, *, now: datetime) -> TasteSnapsho
             downloads.append(SavedDownload((item.query_json.get("meta") or {}).get("track_ref"), nd,
                                            item.created_at))
     dislikes = tuple(DislikedTarget(x.ref, x.nd_song_id, x.artist_ref, x.artist or "", x.title or "", x.created_at)
-        for x in (await session.execute(select(Dislike).where(Dislike.user_id == user_id,
-                                                             Dislike.created_at <= now))).scalars())
+        for x in await list_dislikes(session, user_id, before=now))
     # Local verified pairs are metadata, not additional user events.
     ids = Ids(session)
     pairs = {(x.ref, x.nd_song_id) for x in rows if x.target_type == "track"}
