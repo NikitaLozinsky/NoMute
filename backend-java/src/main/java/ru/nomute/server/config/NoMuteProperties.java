@@ -34,7 +34,8 @@ public record NoMuteProperties(
         boolean localAuthEnabled,
         boolean localFavoritesEnabled,
         boolean localEventsEnabled,
-        boolean localSearchHistoryEnabled
+        boolean localSearchHistoryEnabled,
+        boolean localDislikesEnabled
 ) {
     public NoMuteProperties {
         if (pythonHubUrl == null || pythonHubUrl.isBlank()) pythonHubUrl = "http://127.0.0.1:18080";

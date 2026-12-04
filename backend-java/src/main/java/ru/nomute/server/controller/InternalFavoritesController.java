@@ -261,6 +261,29 @@ public class InternalFavoritesController {
         return noStore(mapper.createObjectNode().put("ok", true));
     }
 
+    @PostMapping("/catalog-cache")
+    public ResponseEntity<ObjectNode> catalogCache(@RequestBody(required = false) byte[] rawBody, HttpServletRequest request) {
+        requireKey(request);
+        JsonNode root = FavoriteInputParser.parseObject(mapper, rawBody);
+        List<Map<String, Object>> errors = new ArrayList<>();
+        JsonNode entriesNode = root.get("entries");
+        if (entriesNode == null) {
+            errors.add(FavoriteInputParser.error("missing", List.of("body", "entries"), "Field required"));
+        } else if (!entriesNode.isObject()) {
+            errors.add(FavoriteInputParser.error("dict_type", List.of("body", "entries"), "Input should be a valid dictionary"));
+        }
+        if (!errors.isEmpty()) throw new ValidationFailure(errors);
+
+        Map<String, JsonNode> entries = new java.util.LinkedHashMap<>();
+        var it = entriesNode.fields();
+        while (it.hasNext()) {
+            var e = it.next();
+            if (e.getValue().isObject()) entries.put(e.getKey(), e.getValue());
+        }
+        store.upsertCatalogCache(entries);
+        return noStore(mapper.createObjectNode().put("ok", true));
+    }
+
     @ExceptionHandler(ValidationFailure.class)
     public ResponseEntity<Map<String, Object>> handleValidation(ValidationFailure ex) {
         return ResponseEntity.unprocessableEntity().body(Map.of("detail", ex.detail));

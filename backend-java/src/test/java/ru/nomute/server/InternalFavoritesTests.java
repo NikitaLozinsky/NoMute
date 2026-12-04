@@ -142,13 +142,13 @@ class InternalFavoritesTests {
         assertTrue(snapArr.get(0).path("liked").asBoolean());
         assertEquals("nd-s1", snapArr.get(0).path("nd_id").asText());
 
-        // 3. /api/nd/liked works locally even if Python /internal/library-context returns 500
+        // 3. /api/nd/liked works completely locally without calling Python /internal/library-context
         Cookie session = new Cookie("hm_session", tok);
         mvc.perform(get("/api/nd/liked").cookie(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.songs[0].nd_song_id").value("nd-s1"))
                 .andExpect(jsonPath("$.songs[1].ref").value("dz:99"));
-        assertTrue(LEGACY_CTX_CALLS.get() >= 1);
+        assertEquals(0, LEGACY_CTX_CALLS.get());
 
         // clear-pending removes dz:99
         mvc.perform(post("/internal/favorites/clear-pending")

@@ -167,7 +167,9 @@ public class MediaLibraryService {
         ArrayNode localStates = null;
         if (props.localFavoritesEnabled()) {
             localStates = localStatesArray(user.id());
-            context = tryHubLibraryContext(request, body.path("song"), user.id());
+            context = props.localAuthEnabled()
+                    ? localLikedContext(body.path("song"), user.id(), localStates)
+                    : tryHubLibraryContext(request, body.path("song"), user.id());
         } else {
             context = sessions.libraryContext(request, body.path("song"), true);
         }
@@ -442,6 +444,34 @@ public class MediaLibraryService {
             return favoriteStore.resolveTrackMetaBySongIds(songs);
         }
         return sessions.libraryContext(request, songs, false).path("tracks");
+    }
+
+    private ObjectNode localLikedContext(JsonNode songs, long userId, ArrayNode localStates) {
+        ObjectNode out = mapper.createObjectNode();
+        out.set("tracks", favoriteStore.resolveTrackMetaBySongIds(songs));
+        Set<String> cacheRefs = new java.util.LinkedHashSet<>();
+        ArrayNode pending = out.putArray("pending");
+        for (String ref : favoriteStore.pendingLikeRefs(userId)) {
+            ObjectNode item = pending.addObject();
+            item.put("ref", ref);
+            item.putObject("data");
+            cacheRefs.add(ref);
+        }
+        for (JsonNode st : localStates) {
+            if ("track".equals(st.path("target_type").asText()) && st.path("liked").asBoolean()) {
+                String ref = st.path("ref").asText("");
+                if (ref.isEmpty() && !st.path("nd_id").asText("").isEmpty()) ref = "nd:" + st.path("nd_id").asText();
+                if (!ref.isEmpty()) cacheRefs.add(ref);
+            }
+        }
+        Set<String> cacheKeys = new java.util.LinkedHashSet<>();
+        for (String ref : cacheRefs) {
+            cacheKeys.add("listen:" + ref);
+            cacheKeys.add("mix:track:" + ref);
+            if (ref.startsWith("dz:") && ref.length() > 3) cacheKeys.add("dz:track:" + ref.substring(3));
+        }
+        out.set("cached", favoriteStore.loadCatalogCache(cacheKeys));
+        return out;
     }
 
     private ObjectNode tryHubLibraryContext(HttpServletRequest request, JsonNode songs, long userId) {
