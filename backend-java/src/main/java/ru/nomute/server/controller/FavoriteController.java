@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import ru.nomute.server.service.EventBusService;
 import ru.nomute.server.service.FavoriteInputParser;
 import ru.nomute.server.service.FavoriteInputParser.ValidationFailure;
 import ru.nomute.server.service.FavoriteService;
@@ -28,11 +29,13 @@ public class FavoriteController {
 
     private final HubSessionService sessions;
     private final FavoriteService favorites;
+    private final EventBusService bus;
     private final ObjectMapper mapper;
 
-    public FavoriteController(HubSessionService sessions, FavoriteService favorites, ObjectMapper mapper) {
+    public FavoriteController(HubSessionService sessions, FavoriteService favorites, EventBusService bus, ObjectMapper mapper) {
         this.sessions = sessions;
         this.favorites = favorites;
+        this.bus = bus;
         this.mapper = mapper;
     }
 
@@ -46,7 +49,9 @@ public class FavoriteController {
     public ObjectNode star(@RequestBody(required = false) byte[] rawBody, HttpServletRequest request) {
         var user = sessions.requireUser(request);
         StarCommandInput input = FavoriteInputParser.parseStarInput(mapper, rawBody);
-        return favorites.star(user, input);
+        ObjectNode result = favorites.star(user, input);
+        bus.publish(user.id(), "library", Map.of("kind", input.unstar() ? "unstarred" : "starred"));
+        return result;
     }
 
     @ExceptionHandler(ValidationFailure.class)

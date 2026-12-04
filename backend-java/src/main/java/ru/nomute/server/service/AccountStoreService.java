@@ -29,6 +29,8 @@ public class AccountStoreService {
     public record Invite(long id, String note, String expiresAt, String usedAt) {}
     public record InviteOut(long id, String code, String note, String status, String created_at,
                             String expires_at, String used_at, String used_by) {}
+    public record AdminUserOut(long id, String username, boolean is_admin, String created_at,
+                               String last_seen_at, String google_email, String email, String invite_note) {}
     private static final String INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
     public record EmailCode(long id, String hash, String expiresAt, int attempts) {}
@@ -204,6 +206,33 @@ public class AccountStoreService {
     }
 
     private static String isoDate(String value) { return value == null ? null : value.replace(' ', 'T'); }
+
+    private static final String ADMIN_USER_SQL = """
+            SELECT u.id, u.nd_username, u.is_admin, u.created_at, u.last_seen_at, u.google_email, u.email,
+                   (SELECT i.note FROM invites i WHERE i.used_by = u.id ORDER BY i.id ASC LIMIT 1) AS invite_note
+            FROM users u
+            """;
+
+    private static final RowMapper<AdminUserOut> ADMIN_USER_MAPPER = (r, n) -> new AdminUserOut(
+            r.getLong("id"),
+            r.getString("nd_username"),
+            r.getBoolean("is_admin"),
+            isoDate(r.getString("created_at")),
+            isoDate(r.getString("last_seen_at")),
+            r.getString("google_email"),
+            r.getString("email"),
+            r.getString("invite_note")
+    );
+
+    public List<AdminUserOut> listAdminUsers() {
+        return db.query(ADMIN_USER_SQL + " ORDER BY u.id ASC", ADMIN_USER_MAPPER);
+    }
+
+    public AdminUserOut findAdminUser(long userId) {
+        AdminUserOut found = first(db.query(ADMIN_USER_SQL + " WHERE u.id = ?", ADMIN_USER_MAPPER, userId));
+        if (found == null) throw new HubApiException(HttpStatus.NOT_FOUND, "Нет такого пользователя");
+        return found;
+    }
 
     EmailCode emailCode(String email) {
         return first(db.query("SELECT id,code_hash,expires_at,attempts FROM email_codes WHERE email=? AND used_at IS NULL ORDER BY id DESC LIMIT 1",

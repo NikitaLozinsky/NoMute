@@ -54,8 +54,8 @@ public class MediaLibraryService {
         JsonNode a = nd.call(user, "getAlbum", Map.of("id", id)).path("album");
         if (a.path("id").asText("").isEmpty()) throw new HubApiException(HttpStatus.NOT_FOUND, "Альбом не найден");
         ObjectNode out = nd.albumOut(a);
-        JsonNode context = sessions.libraryContext(request, a.path("song"), false);
-        out.set("tracks", songs(a.path("song"), context.path("tracks")));
+        JsonNode tracks = resolveTrackMeta(request, a.path("song"));
+        out.set("tracks", songs(a.path("song"), tracks));
         return out;
     }
 
@@ -81,8 +81,8 @@ public class MediaLibraryService {
         JsonNode p = nd.call(user, "getPlaylist", Map.of("id", id), "Плейлист не найден").path("playlist");
         if (p.path("id").asText("").isEmpty()) throw new HubApiException(HttpStatus.NOT_FOUND, "Плейлист не найден");
         ObjectNode out = playlistOut(p);
-        JsonNode context = sessions.libraryContext(request, p.path("entry"), false);
-        out.set("tracks", songs(p.path("entry"), context.path("tracks")));
+        JsonNode tracks = resolveTrackMeta(request, p.path("entry"));
+        out.set("tracks", songs(p.path("entry"), tracks));
         return out;
     }
 
@@ -437,6 +437,13 @@ public class MediaLibraryService {
         return arr;
     }
 
+    private JsonNode resolveTrackMeta(HttpServletRequest request, JsonNode songs) {
+        if (props.localAuthEnabled() && props.localFavoritesEnabled()) {
+            return favoriteStore.resolveTrackMetaBySongIds(songs);
+        }
+        return sessions.libraryContext(request, songs, false).path("tracks");
+    }
+
     private ObjectNode tryHubLibraryContext(HttpServletRequest request, JsonNode songs, long userId) {
         try {
             JsonNode ctx = sessions.libraryContext(request, songs, true);
@@ -445,20 +452,9 @@ public class MediaLibraryService {
             if (ex.status() == HttpStatus.UNAUTHORIZED) throw ex;
         }
         // Fallback when Hub sidecar is unreachable in local-favorites cutover mode:
-        // populate local track links and pending import refs without failing the liked page.
+        // populate local track metadata/links and pending import refs without failing the liked page.
         ObjectNode fallback = mapper.createObjectNode();
-        ObjectNode tracks = fallback.putObject("tracks");
-        for (JsonNode song : songs) {
-            String songId = song.path("id").asText("");
-            if (songId.isEmpty()) continue;
-            var completed = favoriteStore.completeTrackIds(null, songId);
-            if (completed.ref() != null && completed.ref().startsWith("dz:")) {
-                ObjectNode tr = tracks.putObject(songId);
-                tr.put("deezer_track_id", completed.ref().substring(3));
-                tr.putNull("id");
-                tr.putNull("explicit");
-            }
-        }
+        fallback.set("tracks", favoriteStore.resolveTrackMetaBySongIds(songs));
         ArrayNode pending = fallback.putArray("pending");
         for (String ref : favoriteStore.pendingLikeRefs(userId)) {
             ObjectNode item = pending.addObject();
