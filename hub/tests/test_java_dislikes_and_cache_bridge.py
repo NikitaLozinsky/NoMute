@@ -10,7 +10,7 @@ import httpx
 import pytest
 import respx
 from fastapi import FastAPI, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import plays
@@ -118,6 +118,9 @@ async def test_internal_audit_key_validation_and_committed_rows(env):
                     {**payload, "nd_song_id": "a" * 65}, {**payload, "client": ""}, {**payload, "client": "a" * 33},
                     {**payload, "context": "a" * 129}, {**payload, "target_type": "album"}):
         assert (await client.post(path, json=invalid, headers=headers)).status_code == 422
+    client.cookies.set("hm_session", "test-session")
+    mock.get(f"{JAVA}/internal/session").mock(return_value=httpx.Response(200, json=dict(
+        id=user.id, username=user.nd_username, password="test-password", is_admin=False)))
     response = await client.post(path, json=payload, headers=headers)
     assert response.status_code == 200 and response.json() == {"ok": True}
     assert response.headers["cache-control"] == "no-store"
@@ -129,7 +132,7 @@ async def test_internal_audit_key_validation_and_committed_rows(env):
         assert (events[0].user_id, events[0].kind, events[0].ref, events[0].nd_song_id, events[0].client, events[0].context) == (1, "dislike", "dz:1", "song1", "app/1", "mix")
         assert events[1].kind == "undislike" and events[1].target_type == "artist" and events[1].client == "pwa"
         assert await s.scalar(select(func.count()).select_from(Dislike)) == 0
-    assert not mock.calls
+    assert mock.calls.call_count == 2
 
 
 async def test_dislike_helpers_use_java_contracts_and_never_touch_local_dislikes(env):
@@ -286,3 +289,32 @@ async def test_empty_java_url_keeps_sqlite_dislikes_cache_and_audit_paths(env, m
         assert await plays.remove_dislikes(s, user.id, artist_ref="dz:artist") == 1
         assert await s.scalar(select(func.count()).select_from(PlayEvent)) == 2
     assert not mock.calls
+
+
+async def test_first_java_dislike_creates_shadow_and_checks_identity(env):
+    _, client, mock, _ = env
+    async with session_scope() as s:
+        await s.execute(delete(User))
+    path = "/internal/plays/dislike-event"
+    headers = {"X-NoMute-Internal-Key": internal_auth_key()}
+    payload = dict(user_id=42, kind="dislike", ref="dz:1")
+    assert (await client.post(path, headers=headers, json=payload)).status_code == 401
+    client.cookies.set("hm_session", "test-session")
+    route = mock.get(f"{JAVA}/internal/session").mock(return_value=httpx.Response(401))
+    assert (await client.post(path, headers=headers, json=payload)).status_code == 401
+    route.mock(return_value=httpx.Response(200, json=dict(
+        id=42, username="NewListener", password="test-password", is_admin=False)))
+    assert (await client.post(path, headers=headers, json=payload)).status_code == 200
+    assert route.calls.last.request.headers["cookie"] == "hm_session=test-session"
+    assert (await client.post(path, headers=headers, json={**payload, "kind": "undislike"})).status_code == 200
+    assert (await client.post(path, headers=headers, json={**payload, "user_id": 43})).status_code == 403
+    async with session_scope() as s:
+        assert (await s.get(User, 42)).nd_username == "NewListener"
+        rows = list(await s.scalars(select(PlayEvent).order_by(PlayEvent.id)))
+        assert [(r.user_id, r.kind) for r in rows] == [(42, "dislike"), (42, "undislike")]
+    route.mock(return_value=httpx.Response(200, json=dict(
+        id=43, username="newlistener", password="test-password", is_admin=False)))
+    assert (await client.post(path, headers=headers, json={**payload, "user_id": 43})).status_code == 502
+    async with session_scope() as s:
+        assert await s.get(User, 43) is None
+        assert await s.scalar(select(func.count()).select_from(PlayEvent)) == 2

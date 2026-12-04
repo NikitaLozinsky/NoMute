@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, readlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, readlinkSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -113,5 +113,96 @@ test('corrupted payload fails verification before stopping any running service',
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /checksum did NOT match/);
     assert.equal(readFileSync(join(fixture.root, 'shared/state/hub/database'), 'utf8'), 'original data');
+  } finally { rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+function rollbackFixture() {
+  const fixture = remoteFixture();
+  const { root, old, next } = fixture;
+  mkdirSync(join(root, 'checkpoint/state/hub'), { recursive: true });
+  mkdirSync(join(root, 'checkpoint/music/library'), { recursive: true });
+  for (const [path, value] of Object.entries({
+    'state/hub/database': 'checkpoint data', 'music/library/song.mp3': 'checkpoint audio',
+    'config.yaml': 'checkpoint config', 'secrets.env': 'TEST_SECRET=checkpoint\n',
+  })) writeFileSync(join(root, 'checkpoint', path), value);
+  mkdirSync(join(root, 'backups/checkpoint'));
+  mkdirSync(join(root, 'releases', next));
+  writeFileSync(join(root, 'releases', next, 'manifest.json'), '{"web_build":"old-build"}');
+  execFileSync('tar', ['-czf', join(root, 'backups/checkpoint/state.tar.gz'), '-C', join(root, 'checkpoint'), '.']);
+  const curlPath = join(root, 'bin/curl');
+  writeFileSync(curlPath, readFileSync(curlPath, 'utf8').replace('#!/bin/bash\n',
+    '#!/bin/bash\nprintf "%s\\n" "$*" >> "$FIXTURE_ROOT/health-calls"\n'));
+  const receipt = JSON.stringify({ release: next, checkpoint: 'checkpoint' });
+  writeFileSync(join(root, 'previous.json'), receipt);
+  writeFileSync(join(root, 'bin/docker'), '#!/bin/bash\nprintf "%s\\n" "$*" >> "$FIXTURE_ROOT/docker-calls"\n');
+  writeFileSync(join(root, 'bin/grep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(root, 'bin/ufw'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(root, 'shared/server.env'), 'NOMUTE_WEB_BIND_PORT=19080\nPUBLIC_HUB_URL=https://web.example.com\nPUBLIC_MUSIC_URL=https://music.example.com\n');
+  const remote = fileURLToPath(new URL('../remote.sh', import.meta.url));
+  return { ...fixture, receipt, run: () => spawnSync('bash', [remote, 'rollback', root], {
+    env: { ...process.env, FIXTURE_ROOT: root, PATH: `${root}/bin:${process.env.PATH}` }, encoding: 'utf8' }) };
+}
+
+function assertOriginal(fixture) {
+  assert.equal(readFileSync(join(fixture.root, 'shared/state/hub/database'), 'utf8'), 'original data');
+  assert.equal(readFileSync(join(fixture.root, 'shared/music/library/song.mp3'), 'utf8'), 'original audio');
+  assert.equal(readFileSync(join(fixture.root, 'shared/config.yaml'), 'utf8'), '{}\n');
+  assert.equal(readFileSync(join(fixture.root, 'shared/secrets.env'), 'utf8'), 'TEST_SECRET=preserved\n');
+  assert.equal(readlinkSync(join(fixture.root, 'current')), `releases/${fixture.old}`);
+  assert.equal(readFileSync(join(fixture.root, 'previous.json'), 'utf8'), fixture.receipt);
+}
+
+test('corrupt rollback checkpoint fails before stopping writers', () => {
+  const fixture = rollbackFixture();
+  try {
+    writeFileSync(join(fixture.root, 'backups/checkpoint/state.tar.gz'), 'broken gzip');
+    const result = fixture.run();
+    assert.notEqual(result.status, 0);
+    assertOriginal(fixture);
+    assert.throws(() => readFileSync(join(fixture.root, 'docker-calls')));
+  } finally { rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+for (const item of ['music', 'secrets.env']) test(`partial rollback at ${item} restores all data and restarts original release`, () => {
+  const fixture = rollbackFixture();
+  try {
+    writeFileSync(join(fixture.root, 'bin/mv'), `#!/bin/bash\nif [[ $1 == */rollback-staging/${item} ]]; then exit 1; fi\nexec /usr/bin/mv "$@"\n`, { mode: 0o755 });
+    const result = fixture.run();
+    assert.notEqual(result.status, 0);
+    assertOriginal(fixture);
+    assert.match(readFileSync(join(fixture.root, 'docker-calls'), 'utf8'), new RegExp(`${fixture.old}.*up -d`));
+    assert.doesNotMatch(result.stderr, /manual recovery|cannot stat/);
+    assert.match(readFileSync(join(fixture.root, 'health-calls'), 'utf8'), /healthz/);
+    for (const dir of readdirSync(join(fixture.root, 'backups'))) {
+      assert.throws(() => readFileSync(join(fixture.root, 'backups', dir, 'rollback-staging', 'config.yaml')));
+    }
+  } finally { rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+test('successful rollback switches data and checkpoint receipt together', () => {
+  const fixture = rollbackFixture();
+  try {
+    const result = fixture.run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readlinkSync(join(fixture.root, 'current')), `releases/${fixture.next}`);
+    assert.equal(readFileSync(join(fixture.root, 'shared/state/hub/database'), 'utf8'), 'checkpoint data');
+    assert.equal(readFileSync(join(fixture.root, 'shared/music/library/song.mp3'), 'utf8'), 'checkpoint audio');
+    assert.equal(readFileSync(join(fixture.root, 'shared/config.yaml'), 'utf8'), 'checkpoint config');
+    assert.equal(readFileSync(join(fixture.root, 'shared/secrets.env'), 'utf8'), 'TEST_SECRET=checkpoint\n');
+    const receipt = JSON.parse(readFileSync(join(fixture.root, 'previous.json')));
+    assert.equal(receipt.release, fixture.old);
+    execFileSync('tar', ['-tzf', join(fixture.root, 'backups', receipt.checkpoint, 'state.tar.gz')]);
+  } finally { rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+test('incomplete checkpoint is rejected before stopping writers', () => {
+  const fixture = rollbackFixture();
+  try {
+    rmSync(join(fixture.root, 'checkpoint/config.yaml'));
+    execFileSync('tar', ['-czf', join(fixture.root, 'backups/checkpoint/state.tar.gz'),
+      '-C', join(fixture.root, 'checkpoint'), '.']);
+    assert.notEqual(fixture.run().status, 0);
+    assertOriginal(fixture);
+    assert.throws(() => readFileSync(join(fixture.root, 'docker-calls')));
   } finally { rmSync(fixture.root, { recursive: true, force: true }); }
 });

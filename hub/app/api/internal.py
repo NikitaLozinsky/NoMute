@@ -122,7 +122,10 @@ class DislikeEventIn(BaseModel):
 
 
 @router.post("/plays/dislike-event", dependencies=[Depends(_require_internal_key)])
-async def dislike_event(body: DislikeEventIn, s: AsyncSession = Depends(get_session, scope="function")):
+async def dislike_event(body: DislikeEventIn, request: Request, s: AsyncSession = Depends(get_session, scope="function")):
+    session_user = await auth.current_user(request, s)
+    if session_user.id != body.user_id:
+        raise HTTPException(403, "Сессия не соответствует пользователю")
     await plays.dislike_event(s, body.user_id, body.kind, ref=body.ref, nd_song_id=body.nd_song_id,
                               client=body.client, context=body.context, target_type=body.target_type)
     await s.commit()
