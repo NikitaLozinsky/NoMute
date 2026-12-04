@@ -78,7 +78,9 @@ mkdir "$ROOT/backups/$SNAPSHOT"
 SIZE=$(du -sb "$ROOT/shared/state" "$ROOT/shared/music" | awk '{sum+=$1} END{print sum}')
 AVAILABLE=$(df -PB1 "$ROOT" | awk 'NR==2{print $4}')
 (( AVAILABLE > SIZE * 3 + 268435456 )) || { echo 'Insufficient disk space for backup and safe recovery' >&2; exit 1; }
-RECOVER=1
+RECOVER=0
+if [[ -f $ROOT/previous.json ]]; then cp -a "$ROOT/previous.json" "$ROOT/backups/$SNAPSHOT/previous.json"; fi
+STAGING="$ROOT/backups/$SNAPSHOT/rollback-staging"
 recover() {
   local code=$?
   trap - EXIT
@@ -86,11 +88,20 @@ recover() {
     echo 'Activation failed. Restoring the pre-deployment state.' >&2
     compose "$ID" stop >/dev/null 2>&1 || true
     if [[ -f $ROOT/backups/$SNAPSHOT/state.tar.gz ]]; then
-      mv "$ROOT/shared/state" "$ROOT/backups/$SNAPSHOT/failed-state"
-      mv "$ROOT/shared/music" "$ROOT/backups/$SNAPSHOT/failed-music"
+      for item in state music config.yaml secrets.env; do
+        if [[ -e $ROOT/shared/$item ]]; then
+          mv "$ROOT/shared/$item" "$ROOT/backups/$SNAPSHOT/failed-$item"
+        fi
+      done
       tar -xzf "$ROOT/backups/$SNAPSHOT/state.tar.gz" -C "$ROOT/shared"
     fi
+    if [[ -f $ROOT/backups/$SNAPSHOT/previous.json ]]; then
+      cp -a "$ROOT/backups/$SNAPSHOT/previous.json" "$ROOT/previous.json"
+    else
+      rm -f "$ROOT/previous.json"
+    fi
     if [[ -n $OLD ]]; then
+      switch_link "$OLD"
       compose "$OLD" up -d --pull never --wait --wait-timeout 180 && check_health "$OLD" \
         || echo 'Previous release needs manual recovery. Check the preserved checkpoint.' >&2
     fi
@@ -99,20 +110,31 @@ recover() {
       systemctl reload caddy || echo 'Caddy configuration recovery needs attention' >&2
     fi
   fi
+  rm -rf "$STAGING"
   exit "$code"
 }
 trap recover EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
+if [[ $ACTION == rollback ]]; then
+  # Uncompressed archive size reserves space even for a checkpoint larger than live data.
+  CHECKPOINT_SIZE=$(gzip -dc "$ROOT/backups/$CHECKPOINT/state.tar.gz" | wc -c)
+  (( AVAILABLE > SIZE * 3 + CHECKPOINT_SIZE + 268435456 )) || { echo 'Insufficient staging space' >&2; exit 1; }
+  mkdir "$STAGING"
+  tar -xzf "$ROOT/backups/$CHECKPOINT/state.tar.gz" -C "$STAGING" --no-same-owner
+  [[ -d $STAGING/state && -d $STAGING/music && -f $STAGING/config.yaml && -f $STAGING/secrets.env ]]
+fi
+RECOVER=1
 # Stop every writer before copying SQLite databases and their WAL files.
 if [[ -n $OLD ]]; then compose "$OLD" stop; fi
 tar --exclude='music/.backups' -czf "$ROOT/backups/$SNAPSHOT/state.tar.gz.partial" -C "$ROOT/shared" state music secrets.env config.yaml
 mv "$ROOT/backups/$SNAPSHOT/state.tar.gz.partial" "$ROOT/backups/$SNAPSHOT/state.tar.gz"
 if [[ $ACTION == rollback ]]; then
-  mv "$ROOT/shared/state" "$ROOT/backups/$SNAPSHOT/before-manual-rollback"
-  mv "$ROOT/shared/music" "$ROOT/backups/$SNAPSHOT/music-before-manual-rollback"
-  tar -xzf "$ROOT/backups/$CHECKPOINT/state.tar.gz" -C "$ROOT/shared" state music secrets.env config.yaml
+  for item in state music config.yaml secrets.env; do
+    mv "$ROOT/shared/$item" "$ROOT/backups/$SNAPSHOT/before-$item"
+    mv "$STAGING/$item" "$ROOT/shared/$item"
+  done
 fi
 if [[ -z $OLD ]]; then
   compose "$ID" up -d --pull never --wait --wait-timeout 180 navidrome youtube-pot
