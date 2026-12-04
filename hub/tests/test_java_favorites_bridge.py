@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
@@ -51,7 +52,11 @@ async def bridge(hub_env, db_file, monkeypatch):
         s.add(user)
         await s.flush()
     with respx.mock(assert_all_called=False) as mock:
+        mock.post("http://java.test/internal/events/publish").mock(return_value=httpx.Response(200, json={"ok": True}))
         yield user, mock
+        from app.events import bus
+        if bus._tasks:
+            await asyncio.gather(*tuple(bus._tasks))
     await dispose()
 
 
@@ -273,7 +278,7 @@ async def test_pipeline_link_and_import_decision_publish_to_java(bridge):
     nd = AsyncMock()
     nd.search3.return_value = {"song": [{"id": "song1", "path": "a/song.mp3"}]}
     assert await link_unlinked(nd) == 1
-    assert body(link) == dict(ref="dz:1", nd_song_id="song1", deezer_album_id="9", track_id=1)
+    assert body(link) == dict(ref="dz:1", nd_song_id="song1", deezer_album_id="9", track_id=1, deezer_track_id="1")
 
 
 async def test_late_album_binding_uses_java_subjects_and_does_not_swallow_owner_failure(bridge):

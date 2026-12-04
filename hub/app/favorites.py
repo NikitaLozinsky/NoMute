@@ -104,11 +104,16 @@ def _credentials(user: User) -> dict[str, Any]:
 
 
 async def sync_track_link(ref: str | None, nd_song_id: str, deezer_album_id: str | None = None,
-                          track_id: int | None = None) -> None:
+                          track_id: int | None = None, deezer_track_id: str | None = None,
+                          explicit: bool | None = None) -> None:
     if get_settings().java_internal_url:
         payload: dict[str, Any] = dict(ref=ref, nd_song_id=nd_song_id, deezer_album_id=deezer_album_id)
         if track_id is not None:
             payload["track_id"] = track_id
+        if deezer_track_id is not None:
+            payload["deezer_track_id"] = deezer_track_id
+        if explicit is not None:
+            payload["explicit"] = explicit
         await _java_call("track-link", _JavaOK, payload=payload)
 
 

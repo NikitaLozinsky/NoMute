@@ -8,7 +8,9 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, TypeAdapter, field_validator
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,9 +26,11 @@ from app.api.schemas import (
     InviteOut,
 )
 from app.auth import admin_user, user_navidrome
+from app.config import get_settings
 from app.db import get_session
 from app.library.navidrome import NavidromeAdmin
 from app.models import AiUsage, DownloadItem, Invite, Track, Upload, User, utcnow
+from app.security import internal_auth_key
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -51,6 +55,53 @@ def _nd_time(value: Any) -> datetime | None:
     return dt.replace(tzinfo=None) - (dt.utcoffset() or timedelta(0))
 
 
+class _JavaUser(BaseModel):
+    id: int
+    username: str
+    is_admin: bool
+    created_at: datetime
+    last_seen_at: datetime | None
+    google_email: str | None
+    email: str | None
+    invite_note: str | None
+
+    @field_validator("created_at", "last_seen_at", mode="before")
+    @classmethod
+    def utc_time(cls, value):
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("Invalid internal user timestamp")
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return dt.replace(tzinfo=None) - (dt.utcoffset() or timedelta(0))
+
+
+def _with_shadow(row: _JavaUser, shadow: User | None) -> User:
+    return User(id=row.id, nd_username=row.username, is_admin=row.is_admin, created_at=row.created_at,
+                last_seen_at=row.last_seen_at, google_email=row.google_email, email=row.email,
+                nd_password_enc=shadow.nd_password_enc if shadow else None)
+
+
+async def _java_users(user_id: int | None = None) -> list[_JavaUser]:
+    try:
+        path = "/internal/admin/users" + (f"/{user_id}" if user_id is not None else "")
+        async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
+            response = await client.get(get_settings().java_internal_url.rstrip("/") + path,
+                                        headers={"X-NoMute-Internal-Key": internal_auth_key()})
+        if response.status_code == 404 and user_id is not None:
+            raise HTTPException(404, "Нет такого пользователя")
+        if response.status_code != 200:
+            raise HTTPException(502, "Сервис авторизации недоступен")
+        if user_id is None:
+            return TypeAdapter(list[_JavaUser]).validate_python(response.json())
+        row = _JavaUser.model_validate(response.json())
+        if row.id != user_id:
+            raise ValueError("Unexpected internal user ID")
+        return [row]
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+        raise HTTPException(502, "Сервис авторизации недоступен") from exc
+
+
 async def _nd_users() -> list[dict]:
     try:
         async with NavidromeAdmin() as nd:
@@ -62,6 +113,8 @@ async def _nd_users() -> list[dict]:
 
 async def _nd_counts(user: User) -> tuple[int | None, int | None]:
     """(♥ songs, playlists) of the user, from Navidrome as that user."""
+    if not user.nd_password_enc:
+        return None, None
     nd = user_navidrome(user)
     try:
         starred, playlists = await asyncio.wait_for(asyncio.gather(nd.get_starred2(), nd.get_playlists()),
@@ -103,9 +156,10 @@ async def _stats(s: AsyncSession, user_ids: list[int]) -> dict[int, dict[str, An
                            .where(Upload.user_id.in_(user_ids), Upload.status == "imported").group_by(Upload.user_id))
     for uid, n in rows:
         out[uid]["uploads"] = n
-    rows = await s.execute(select(Invite.used_by, Invite.note).where(Invite.used_by.in_(user_ids)))
-    for uid, note in rows:
-        out[uid]["invite_note"] = note or None
+    if not get_settings().java_internal_url:
+        rows = await s.execute(select(Invite.used_by, Invite.note).where(Invite.used_by.in_(user_ids)))
+        for uid, note in rows:
+            out[uid]["invite_note"] = note or None
     return out
 
 
@@ -120,10 +174,17 @@ def _user_out(user: User, stats: dict[str, Any], nd: dict | None, counts: tuple[
 
 @router.get("/users", response_model=AdminUsersOut)
 async def users(_: User = Depends(admin_user), s: AsyncSession = Depends(get_session, scope="function")):
-    hub_users = list((await s.execute(select(User).order_by(User.id))).scalars())
+    java_rows = await _java_users() if get_settings().java_internal_url else None
+    if java_rows is None:
+        hub_users = list((await s.execute(select(User).order_by(User.id))).scalars())
+    else:
+        shadows = {u.id: u for u in (await s.scalars(select(User).where(User.id.in_([r.id for r in java_rows]))))}
+        hub_users = [_with_shadow(row, shadows.get(row.id)) for row in java_rows]
     nd_users, counts = await asyncio.gather(_nd_users(), asyncio.gather(*(_nd_counts(u) for u in hub_users)))
     nd_by_name = {str(u.get("userName", "")).lower(): u for u in nd_users}
     stats = await _stats(s, [u.id for u in hub_users])
+    for row in java_rows or []:
+        stats.setdefault(row.id, {})["invite_note"] = row.invite_note
     out = [AdminUserOut(**_user_out(u, stats.get(u.id, {}), nd_by_name.pop(u.nd_username.lower(), None), c))
            for u, c in zip(hub_users, counts, strict=True)]
     # Navidrome users who never opened the Hub: the admin sees them too (the player works without the Hub)
@@ -142,12 +203,16 @@ async def users(_: User = Depends(admin_user), s: AsyncSession = Depends(get_ses
 
 @router.get("/users/{user_id}", response_model=AdminUserDetailOut)
 async def user_detail(user_id: int, _: User = Depends(admin_user), s: AsyncSession = Depends(get_session, scope="function")):
-    user = await s.get(User, user_id)
+    java_row = (await _java_users(user_id))[0] if get_settings().java_internal_url else None
+    shadow = await s.get(User, user_id)
+    user = _with_shadow(java_row, shadow) if java_row is not None else shadow
     if user is None:
         raise HTTPException(404, "Нет такого пользователя")
     nd_users, counts = await asyncio.gather(_nd_users(), _nd_counts(user))
     nd = next((u for u in nd_users if str(u.get("userName", "")).lower() == user.nd_username.lower()), None)
     stats = (await _stats(s, [user.id])).get(user.id, {})
+    if java_row is not None:
+        stats["invite_note"] = java_row.invite_note
     month = func.strftime("%Y-%m", AiUsage.created_at)
     months = [AiMonthOut(month=m, cost_usd=round(c or 0, 6), requests=n) for m, c, n in await s.execute(
         select(month, func.sum(AiUsage.cost_usd), func.count(AiUsage.id))
